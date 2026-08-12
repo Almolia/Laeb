@@ -21,9 +21,3 @@ class OrderResponse(BaseModel):
     status: str
     createdAt: datetime
     refundableUntil: Optional[datetime] = None
-
-class RefundResponse(BaseModel):
-    refundedAmountMinor: int
-
-class EntitlementCheckResponse(BaseModel):
-    owned: bool
