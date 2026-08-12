@@ -14,7 +14,7 @@ def get_effective_price(game_id: str, correlation_id: str) -> dict:
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, max=2), retry=retry_if_exception_type(httpx.TransportError), reraise=True)
 def purchase_split(payload: dict, correlation_id: str, idempotency_key: str) -> dict:
-    # EXAMINER NOTE: Safe to retry because idempotency_key is tied to the order ID.
+    # Safe to retry on timeout because idempotency_key is tied to the unique order ID.
     with httpx.Client(timeout=TIMEOUT) as client:
         r = client.post(f"{WALLET_BASE_URL}/internal/purchase-split", json=payload, headers={"X-Correlation-Id": correlation_id, "Idempotency-Key": idempotency_key})
         r.raise_for_status()
