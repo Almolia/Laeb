@@ -27,7 +27,7 @@ class Order(Base):
     is_gift = Column(Boolean, nullable=False, default=False)
     gift_message = Column(Text, nullable=True)
 
-    status = Column(String(20), nullable=False)
+    status = Column(String(20), nullable=False)  # PENDING, COMPLETED, FAILED, REFUNDED
     wallet_tx_group_id = Column(UUID(as_uuid=True), nullable=True)
     failure_reason = Column(String(100), nullable=True)
 
