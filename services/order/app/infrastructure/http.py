@@ -2,8 +2,12 @@ import httpx
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
 TIMEOUT = httpx.Timeout(3.0, connect=1.0)
-CATALOG_BASE_URL = "http://catalog:8003/api/v1/catalog"
-WALLET_BASE_URL = "http://wallet:8005/api/v1/wallet"
+# In-network port is 8000 for every service; 8003/8005 are only the
+# host-published ports in docker-compose. Using them here meant Order could
+# not reach Catalog or Wallet at all, and every purchase failed as though the
+# game did not exist.
+CATALOG_BASE_URL = "http://catalog:8000/api/v1/catalog"
+WALLET_BASE_URL = "http://wallet:8000/api/v1/wallet"
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=0.2, max=2), retry=retry_if_exception_type(httpx.TransportError), reraise=True)
 def get_effective_price(game_id: str, correlation_id: str) -> dict:
