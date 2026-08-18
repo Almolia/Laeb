@@ -167,10 +167,10 @@ def list_posts(
     if term:
         # US-33: MongoDB text index, ranked by relevance.
         query = _active({"gameId": game_id, "$text": {"$search": term}})
-        projection = dict(_PUBLIC_FIELDS)
-        projection["score"] = {"$meta": "textScore"}
+        # Sort by relevance without projecting the score: MongoDB 4.4+ allows this,
+        # and it avoids mixing an exclusion projection with a $meta inclusion.
         cursor = (
-            db.posts.find(query, projection)
+            db.posts.find(query, _PUBLIC_FIELDS)
             .sort([("score", {"$meta": "textScore"})])
             .skip(safe_offset)
             .limit(safe_limit)
