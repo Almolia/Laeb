@@ -27,11 +27,19 @@ ROUTING_KEYS = ["game.published"]
 
 
 def _already_processed(database, event_id: str) -> bool:
-    """Inbox deduplication for a MongoDB service (NFR-06).
+    """Has this event already been applied? (inbox dedup, NFR-06)"""
+    return database.processed_events.find_one({"_id": event_id}) is not None
 
-    `insert_one` on the _id is the dedup: a duplicate raises and we skip. The insert
-    happens BEFORE the side effect, and the side effect (ensure_board) is itself an
-    idempotent upsert, so a crash in between cannot corrupt anything.
+
+def _mark_processed(database, event_id: str) -> None:
+    """Record the event as applied.
+
+    Deliberately called AFTER the side effect, not before. Standalone MongoDB has no
+    cross-collection transactions, so the two writes cannot be atomic; the ordering
+    therefore decides which way a crash between them fails. Marking first would give
+    at-most-once -- a crash would permanently lose the board creation. Marking last
+    gives at-least-once, and since every handler here is an idempotent upsert, a
+    replay is harmless. Losing an effect is unrecoverable; repeating one is not.
     """
     from pymongo.errors import DuplicateKeyError
 
@@ -39,9 +47,8 @@ def _already_processed(database, event_id: str) -> bool:
         database.processed_events.insert_one(
             {"_id": event_id, "processedAt": datetime.now(timezone.utc)}
         )
-        return False
     except DuplicateKeyError:
-        return True
+        pass
 
 
 def handle(env: EventEnvelope) -> None:
@@ -60,6 +67,8 @@ def handle(env: EventEnvelope) -> None:
             developer_id=payload.get("developerId"),
         )
         log.info("created forum board for game=%s", payload.get("gameId"))
+
+    _mark_processed(database, env.eventId)
 
 
 def _consume_loop() -> None:
