@@ -16,8 +16,13 @@ class OrderResponse(BaseModel):
     gameId: UUID
     buyerId: UUID
     recipientId: UUID
+    # basePrice and surcharge were missing, so response_model stripped them and a
+    # client could not see the 0.2% gift-message fee it had just been charged (US-17).
+    basePriceMinor: int
+    surchargeMinor: int = 0
     totalMinor: int
     isGift: bool
+    giftMessage: Optional[str] = None
     status: str
     createdAt: datetime
     refundableUntil: Optional[datetime] = None
