@@ -138,7 +138,9 @@ def main() -> int:
     check("orders list loads", od.status_code == 200 and "items" in od.json(), od.text[:200])
 
     print("\n--- profile view ---")
-    pf = http.get(f"{API}/profile/profiles/{uid}")
+    # A freshly registered user may reach this before the projection lands; the
+    # client uses /profiles/me for your own profile precisely because it self-heals.
+    pf = http.get(f"{API}/profile/profiles/me", headers=auth(tok))
     check("profile aggregate fields", *fields(pf.json(), "userId", "username", "displayName",
                                               "online", "purchasedGames", "topPosts", "achievements"))
     ach = pf.json().get("achievements", {})

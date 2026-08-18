@@ -469,8 +469,13 @@ V.wallet = async () => {
 
 V.profile = async (uid) => {
   const id = uid || S.user.userId;
-  const p = await api(`/profile/profiles/${id}`, { auth: false });
   const mine = id === S.user.userId;
+  // Your own profile goes through /profiles/me, which creates the row on demand.
+  // A user who has just registered may reach this page before the user.registered
+  // projection lands, and /profiles/{id} would 404 on their very first visit.
+  const p = mine
+    ? await api('/profile/profiles/me')
+    : await api(`/profile/profiles/${id}`, { auth: false });
   const a = p.achievements || { level: 1, totalXp: 0, unlockedCount: 0, recent: [] };
   const v = el(`<div>
     <div class="card pad-lg">
