@@ -2,9 +2,10 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import Column, String, Boolean, BigInteger, Text, DateTime, ForeignKey, Index, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import declarative_base
-
-Base = declarative_base()
+from shared_kernel.db import Base
+from shared_kernel.idempotency import IdempotencyKey  # noqa: F401
+from shared_kernel.inbox import ProcessedEvent  # noqa: F401
+from shared_kernel.outbox import OutboxMessage  # noqa: F401
 
 
 def utc_now():
