@@ -38,6 +38,18 @@ def _secure() -> bool:
     return os.getenv("MINIO_SECURE", "false").lower() == "true"
 
 
+def _region() -> str:
+    """Set explicitly and deliberately.
+
+    Without a region the MinIO SDK performs a live GET <endpoint>/<bucket>?location=
+    before signing anything. For the PUBLIC client that endpoint is `localhost:9000`,
+    which resolves to the *container itself* -- so presigning would fail with
+    connection refused. Pinning the region keeps signing a pure local computation,
+    which is what it should be anyway.
+    """
+    return os.getenv("MINIO_REGION", "us-east-1")
+
+
 def _credentials() -> tuple[str, str]:
     return (
         os.getenv("MINIO_ACCESS_KEY", "minioadmin"),
@@ -55,6 +67,7 @@ def admin_client() -> Minio:
             access_key=access,
             secret_key=secret,
             secure=_secure(),
+            region=_region(),
         )
     return _admin
 
@@ -69,6 +82,7 @@ def public_client() -> Minio:
             access_key=access,
             secret_key=secret,
             secure=_secure(),
+            region=_region(),
         )
     return _public
 
@@ -77,7 +91,7 @@ def ensure_bucket() -> None:
     client = admin_client()
     name = bucket()
     if not client.bucket_exists(name):
-        client.make_bucket(name)
+        client.make_bucket(name, location=_region())
         log.info("created object storage bucket=%s", name)
     else:
         log.info("object storage bucket ready bucket=%s", name)

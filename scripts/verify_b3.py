@@ -29,6 +29,8 @@ import pika
 SECRET = os.getenv("JWT_SECRET", "dev-secret-change-me-in-production")
 PROFILE = os.getenv("PROFILE_URL", "http://localhost:8002") + "/api/v1/profile"
 FORUM = os.getenv("FORUM_URL", "http://localhost:8008") + "/api/v1/forum"
+MEDIA = os.getenv("MEDIA_URL", "http://localhost:8010") + "/api/v1/media"
+NOTIFY = os.getenv("NOTIFICATION_URL", "http://localhost:8011") + "/api/v1/notification"
 AMQP = os.getenv("AMQP_URL", "amqp://guest:guest@localhost:5672/")
 EXCHANGE = os.getenv("EVENT_EXCHANGE", "platform.events")
 
@@ -319,6 +321,133 @@ def run_forum_suite(author: str, author_tok: str) -> None:
     check("unauthenticated post rejected", r.status_code == 401, r.text[:200])
 
 
+# ------------------------------------------------------------------ media suite
+
+def run_media_suite(user: str, user_tok: str) -> None:
+    section("media: presigned upload handshake")
+    r = http.post(f"{MEDIA}/upload-url", headers=auth(user_tok),
+                  json={"filename": "screenshot.png", "contentType": "image/png"})
+    ok = check("upload URL issued", r.status_code == 201, r.text[:200])
+    if not ok:
+        return
+    issued = r.json()
+    check("object key is namespaced by uploader",
+          issued["objectKey"].startswith(f"{user}/"), issued["objectKey"])
+    check("original filename is not in the key",
+          "screenshot" not in issued["objectKey"], issued["objectKey"])
+
+    section("media: bytes go straight to object storage")
+    payload = b"\x89PNG\r\n\x1a\n" + b"fake-image-bytes" * 8
+    put = httpx.put(issued["uploadUrl"], content=payload,
+                    headers={"Content-Type": "image/png"}, timeout=20)
+    check("client PUTs directly to MinIO with the presigned URL",
+          put.status_code in (200, 204), f"{put.status_code} {put.text[:200]}")
+
+    section("media: stable public link round-trips")
+    r = http.get(f"http://localhost:8010{issued['publicUrl']}", follow_redirects=False)
+    check("public URL redirects (307) to a signed GET",
+          r.status_code == 307 and "X-Amz-Signature" in r.headers.get("location", ""),
+          f"{r.status_code} {r.headers.get('location','')[:120]}")
+    r = http.get(f"http://localhost:8010{issued['publicUrl']}", follow_redirects=True)
+    check("downloaded bytes match what was uploaded",
+          r.status_code == 200 and r.content == payload,
+          f"{r.status_code} len={len(r.content)}")
+
+    section("media: validation and authorisation")
+    r = http.post(f"{MEDIA}/upload-url", headers=auth(user_tok),
+                  json={"filename": "evil.html", "contentType": "text/html"})
+    check("disallowed content type rejected",
+          r.status_code == 400 and r.json()["error"]["code"] == "CONTENT_TYPE_NOT_ALLOWED",
+          r.text[:200])
+    r = http.post(f"{MEDIA}/upload-url",
+                  json={"filename": "a.png", "contentType": "image/png"})
+    check("upload URL requires a token", r.status_code == 401, r.text[:200])
+    stranger = token(str(uuid.uuid4()), "stranger")
+    r = http.delete(f"{MEDIA}/objects/{issued['objectKey']}", headers=auth(stranger))
+    check("a stranger cannot delete someone else's object",
+          r.status_code == 403 and r.json()["error"]["code"] == "NOT_OBJECT_OWNER",
+          r.text[:200])
+    r = http.delete(f"{MEDIA}/objects/{issued['objectKey']}", headers=auth(user_tok))
+    check("owner can delete", r.status_code == 204, r.text[:200])
+    r = http.get(f"http://localhost:8010{issued['publicUrl']}", follow_redirects=False)
+    check("deleted object is gone (404)", r.status_code == 404, r.text[:200])
+
+
+# ----------------------------------------------------------- notification suite
+
+def run_notification_suite() -> None:
+    user = str(uuid.uuid4())
+    user_tok = token(user, "notified")
+    dev = str(uuid.uuid4())
+    dev_tok = token(dev, "devuser")
+
+    emit("user.registered", {"userId": user, "username": "notified", "email": "n@t.c"})
+    emit("user.registered", {"userId": dev, "username": "devuser", "email": "d@t.c"})
+
+    def inbox(tok):
+        return http.get(f"{NOTIFY}/notifications/me", headers=auth(tok)).json()
+
+    section("notification: a purchase tells both sides")
+    game = str(uuid.uuid4())
+    emit("order.game_purchased", {"orderId": str(uuid.uuid4()), "gameId": game,
+                                  "buyerId": user, "recipientId": user,
+                                  "developerId": dev, "pricePaidMinor": 450000,
+                                  "isGift": False})
+    check("buyer notified of the acquisition",
+          eventually(lambda: any(n["type"] == "GAME_ACQUIRED" for n in inbox(user_tok)["items"])))
+    check("developer notified of the sale",
+          eventually(lambda: any(n["type"] == "GAME_SOLD" for n in inbox(dev_tok)["items"])))
+
+    section("notification: US-17 the paid-for gift message is delivered")
+    message = "Happy birthday, enjoy the game!"
+    emit("order.gift_sent", {"orderId": str(uuid.uuid4()), "gameId": game,
+                             "senderId": dev, "recipientId": user, "message": message})
+
+    def gift_arrived():
+        return any(n["type"] == "GIFT_RECEIVED" and message in n["body"]
+                   for n in inbox(user_tok)["items"])
+
+    check("gift notification carries the sender's message", eventually(gift_arrived),
+          json.dumps(inbox(user_tok)["items"][:3])[:300])
+
+    section("notification: money events")
+    emit("wallet.topped_up", {"userId": user, "amountMinor": 100000, "source": "PSP"})
+    check("top-up notification renders the amount",
+          eventually(lambda: any(n["type"] == "WALLET_TOPPED_UP" and "1,000.00" in n["body"]
+                                 for n in inbox(user_tok)["items"])))
+
+    section("notification: broadcast fan-out")
+    emit("festival.started", {"festivalId": str(uuid.uuid4()),
+                              "startsAt": "2026-01-01T00:00:00+00:00",
+                              "endsAt": "2026-02-01T00:00:00+00:00",
+                              "entries": [{"gameId": game, "discountPercent": 30}]})
+    check("festival announcement reaches user A",
+          eventually(lambda: any(n["type"] == "FESTIVAL_STARTED" for n in inbox(user_tok)["items"])))
+    check("festival announcement reaches user B too",
+          eventually(lambda: any(n["type"] == "FESTIVAL_STARTED" for n in inbox(dev_tok)["items"])))
+
+    section("notification: read state and isolation")
+    items = inbox(user_tok)["items"]
+    target = items[0]["notificationId"]
+    r = http.post(f"{NOTIFY}/notifications/{target}/read", headers=auth(user_tok))
+    check("owner can mark read", r.status_code == 200, r.text[:200])
+    r = http.post(f"{NOTIFY}/notifications/{target}/read", headers=auth(dev_tok))
+    check("another user cannot mark it read (and cannot learn it exists)",
+          r.status_code == 404, r.text[:200])
+    before = inbox(user_tok)["unread"]
+    r = http.post(f"{NOTIFY}/notifications/read-all", headers=auth(user_tok))
+    check("read-all clears the unread counter",
+          r.status_code == 200 and inbox(user_tok)["unread"] == 0, f"before={before} {r.text[:150]}")
+    r = http.get(f"{NOTIFY}/notifications/me")
+    check("inbox requires a token", r.status_code == 401, r.text[:200])
+
+    section("notification: unknown events are ignored, not fatal")
+    emit("some.future.event", {"anything": True})
+    time.sleep(2)
+    check("worker still healthy after an unknown event",
+          http.get("http://localhost:8011/health").status_code == 200)
+
+
 def main() -> int:
     print(f"verify-b3  profile={PROFILE}  forum={FORUM}")
 
@@ -337,6 +466,22 @@ def main() -> int:
         SKIPPED.append("forum suite (service not running)")
         print(f"\n[skipped] forum not reachable at {FORUM}"
               " -- run: docker compose up -d forum forum-worker")
+
+    if alive(MEDIA):
+        check("media /health", True)
+        run_media_suite(author, author_tok)
+    else:
+        SKIPPED.append("media suite (service not running)")
+        print(f"\n[skipped] media not reachable at {MEDIA}"
+              " -- run: docker compose up -d minio media")
+
+    if alive(NOTIFY):
+        check("notification /health", True)
+        run_notification_suite()
+    else:
+        SKIPPED.append("notification suite (service not running)")
+        print(f"\n[skipped] notification not reachable at {NOTIFY}"
+              " -- run: docker compose up -d notification notification-worker")
 
     print("\n" + "=" * 64)
     print(f"PASSED {len(PASSED)}   FAILED {len(FAILED)}   SKIPPED {len(SKIPPED)}")
