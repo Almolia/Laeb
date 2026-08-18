@@ -1,10 +1,12 @@
 import os
 import uuid
+
+import httpx
 from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from app.infrastructure.models import Order, Entitlement, RefundRequest
-from app.infrastructure.http import get_effective_price, purchase_split, reverse_transaction
+from app.infrastructure.http import debit, get_effective_price, get_game_summary, purchase_split, reverse_transaction
 from app.domain.rules import gift_total, is_refundable
 
 from shared_kernel.outbox import enqueue
@@ -26,13 +28,27 @@ def execute_purchase_saga(
     if existing:
         raise HTTPException(status_code=409, detail="ALREADY_OWNED")
 
-    # 2. Get Price from Catalog
+    # 2. Get Price from Catalog.
+    # The contract (docs/contracts.md) is effectivePriceMinor + isPublished; ownership
+    # comes from the internal summary endpoint. Reading 'priceMinor'/'developerId'
+    # here raised KeyError, which the bare except below reported as "game not found" --
+    # a contract mismatch disguised as a missing game.
     try:
         catalog_data = get_effective_price(str(game_id), current_correlation_id)
-        base_price = catalog_data['priceMinor']
-        developer_id = catalog_data['developerId']
     except Exception:
-        raise HTTPException(status_code=404, detail="GAME_NOT_FOUND_OR_UNPUBLISHED")
+        raise HTTPException(status_code=404, detail="GAME_NOT_FOUND")
+
+    if not catalog_data.get("isPublished"):
+        raise HTTPException(status_code=409, detail="GAME_NOT_PUBLISHED")
+
+    # effectivePriceMinor, not basePriceMinor: this is what makes festival discounts
+    # (US-39) apply without any change in this service.
+    base_price = catalog_data["effectivePriceMinor"]
+
+    try:
+        developer_id = get_game_summary(str(game_id), current_correlation_id)["developerId"]
+    except Exception:
+        raise HTTPException(status_code=404, detail="GAME_NOT_FOUND")
 
     surcharge, total_price = gift_total(base_price, bool(message)) if is_gift else (0, base_price)
 
@@ -46,18 +62,44 @@ def execute_purchase_saga(
     db.commit()
     db.refresh(order)
 
-    # 4. Debit Wallet via 70/30 split endpoint
+    # 4. Debit Wallet via the 70/30 split endpoint.
+    # Wallet's contract is {buyerId, developerId, amountMinor, orderId}. Sending
+    # surchargeMinor instead of orderId produced a 422 that the old bare except
+    # reported as INSUFFICIENT_FUNDS -- a schema mismatch disguised as an empty wallet.
     try:
         wallet_resp = purchase_split({
             "buyerId": str(buyer_id), "developerId": str(developer_id),
-            "amountMinor": base_price, "surchargeMinor": surcharge
+            "amountMinor": base_price, "orderId": str(order.id),
         }, current_correlation_id, idempotency_key=str(order.id))
         tx_group_id = wallet_resp['txGroupId']
+    except httpx.HTTPStatusError as exc:
+        order.status = "FAILED"
+        detail = "INSUFFICIENT_FUNDS" if exc.response.status_code == 409 else "WALLET_REJECTED"
+        order.failure_reason = detail
+        db.commit()
+        raise HTTPException(status_code=409, detail=detail)
     except Exception:
         order.status = "FAILED"
-        order.failure_reason = "INSUFFICIENT_FUNDS"
+        order.failure_reason = "WALLET_UNAVAILABLE"
         db.commit()
-        raise HTTPException(status_code=409, detail="INSUFFICIENT_FUNDS")
+        raise HTTPException(status_code=503, detail="WALLET_UNAVAILABLE")
+
+    # The gift-message surcharge (US-17) is a separate platform fee: the developer's
+    # 70% is calculated on the base price, never on the surcharge.
+    if surcharge:
+        try:
+            debit(
+                {"userId": str(buyer_id), "amountMinor": surcharge,
+                 "reason": "GIFT_SURCHARGE", "refType": "ORDER", "refId": str(order.id)},
+                current_correlation_id, idempotency_key=f"{order.id}-surcharge",
+            )
+        except Exception:
+            reverse_transaction(str(tx_group_id), "SURCHARGE_FAILED",
+                                current_correlation_id, f"{order.id}-compensate")
+            order.status = "FAILED"
+            order.failure_reason = "SURCHARGE_FAILED"
+            db.commit()
+            raise HTTPException(status_code=409, detail="INSUFFICIENT_FUNDS")
 
     # 5. Local Tx + Outbox (with Saga Compensation hook)
     try:

@@ -21,7 +21,7 @@ def create_order(
     user: CurrentUser = get_current_user(request)
 
     # Replay check for idempotency
-    cached_response = replay(db, idempotency_key, payload.model_dump())
+    cached_response = replay(db, idempotency_key, payload.model_dump(mode="json"))
     if cached_response:
         return cached_response
 
@@ -45,7 +45,9 @@ def create_order(
     }
 
     # Record response for future identical keys
-    record(db, idempotency_key, payload.model_dump(), response_data)
+    # mode="json" keeps UUIDs as strings; the plain dump left UUID objects in
+    # the body and the idempotency hash then failed with 'not JSON serializable'.
+    record(db, idempotency_key, payload.model_dump(mode="json"), response_data)
     db.commit()
 
     return response_data
