@@ -32,6 +32,7 @@ ROUTING_KEYS = [
     "order.game_purchased",
     "order.refund_issued",
     "forum.post_stats_changed",
+    "forum.post_deleted",
 ]
 
 
@@ -92,6 +93,13 @@ def handle(env: EventEnvelope) -> None:
                 comment_count=int(payload.get("commentCount", 0)),
             )
             projections.prune_to_top_posts(db, author)
+
+        elif env.eventName == "forum.post_deleted":
+            # Without this a deleted post would linger in the author's top-5 widget
+            # forever, since nothing else ever revisits that row.
+            projections.remove_top_post(
+                db, user_id=payload["authorId"], post_id=payload["postId"]
+            )
 
         db.commit()
         log.info("projected event=%s %s", env.eventName, env.eventId)
