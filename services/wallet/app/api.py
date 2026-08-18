@@ -24,6 +24,10 @@ from shared_kernel.errors import AppError
 router = APIRouter(prefix="/api/v1/wallet", tags=["wallet"])
 
 
+@router.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
 class ApiModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
