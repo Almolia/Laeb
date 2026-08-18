@@ -95,9 +95,9 @@ services:
 
   mock-psp:
     build: { context: ., dockerfile: mock-psp/Dockerfile }
-    ports: ["8020:8020"]
+    ports: ["8020:8000"]
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8020/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 10s
       retries: 5
 
@@ -487,6 +487,17 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
+
+
+  web:
+    build: { context: ., dockerfile: web/Dockerfile }
+    ports: ["3001:80"]
+    depends_on:
+      gateway: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost/"]
+      interval: 10s
+      retries: 5
 
 volumes:
   pgdata:

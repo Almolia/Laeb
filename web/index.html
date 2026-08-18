@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Laeb — Game Distribution Platform</title>
+<link rel="stylesheet" href="/app.css" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎮</text></svg>" />
+</head>
+<body>
+<div id="app">
+  <header class="topbar" id="topbar" hidden>
+    <a class="brand" href="#/store"><span class="brand-mark">◆</span> Laeb</a>
+    <nav class="nav" id="nav"></nav>
+    <div class="topbar-right">
+      <button class="icon-btn" id="notif-btn" title="Notifications" aria-label="Notifications">
+        <span>🔔</span><span class="badge" id="notif-count" hidden>0</span>
+      </button>
+      <button class="icon-btn" id="theme-btn" title="Toggle theme" aria-label="Toggle theme">◐</button>
+      <div class="user-chip" id="user-chip"></div>
+    </div>
+  </header>
+
+  <main id="view" class="view"></main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="modal-root"></div>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>
