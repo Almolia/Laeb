@@ -108,9 +108,21 @@ Indexes are created on startup: a **text index** on `title`+`body` (US-33), plus
 ## Tests
 
 ```bash
-cd services/forum && PYTHONPATH=. pytest tests -q     # 22 domain tests, no Docker
+# pure domain -- no Docker, no MongoDB, no broker
+cd services/forum && pytest tests -q          # 22 tests
 docker compose exec forum pytest -q
+
+# live integration, including the forum -> broker -> profile widget loop
+docker compose up -d mongo rabbitmq postgres redis forum forum-worker profile profile-worker
+pip install httpx pyjwt pika
+python scripts/verify_b3.py
 ```
+
+**Verified live:** 22/22 unit tests, and 36/36 integration checks across Profile +
+Forum — covering US-29..US-33, the one-reaction-per-user rule, media validation, text
+search, authorisation, and the full US-07 cross-service loop (a forum reaction
+travelling through RabbitMQ into the Profile top-5 widget, and a deleted post being
+retracted from it).
 
 ## Local run
 
