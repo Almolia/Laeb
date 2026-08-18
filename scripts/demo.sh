@@ -7,6 +7,8 @@ ID="$BASE/api/v1/identity"
 CAT="$BASE/api/v1/catalog"
 PRF="$BASE/api/v1/profile"
 FRM="$BASE/api/v1/forum"
+MED="$BASE/api/v1/media"
+NTF="$BASE/api/v1/notification"
 
 jget() { python -c "import sys,json;d=json.load(sys.stdin);print(eval('d'+sys.argv[1]))" "$1"; }
 
@@ -96,6 +98,32 @@ echo "  US-32 reactionCount after reacting twice as one user: $RC (must be 1)"
 FOUND=$(curl -sf "$FRM/boards/$FORUM_GAME/posts?q=roguelike" | jget "['total']")
 echo "  US-33 search 'roguelike' matched $FOUND post(s)"
 echo "forum OK"
+# --- B3 supporting services: media and notifications ---
+echo "# media: presigned upload (bytes never pass through the service)"
+UPLOAD=$(curl -sf -X POST "$MED/upload-url" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"filename":"screenshot.png","contentType":"image/png"}')
+UPLOAD_URL=$(echo "$UPLOAD" | jget "['uploadUrl']")
+PUBLIC_URL=$(echo "$UPLOAD" | jget "['publicUrl']")
+printf 'fake-png-bytes' | curl -sf -X PUT "$UPLOAD_URL" --data-binary @- \
+  -H 'Content-Type: image/png' >/dev/null
+echo "  uploaded straight to object storage; stable link: $PUBLIC_URL"
+curl -sf -X POST "$MED/upload-url" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'content-type: application/json' \
+  -d '{"filename":"evil.html","contentType":"text/html"}' >/dev/null 2>&1 \
+  && echo "  UNEXPECTED: text/html was accepted" \
+  || echo "  disallowed content type rejected"
+
+echo "# notifications: pure event consumer (US-17 gift message)"
+curl -sf "$NTF/notifications/me" -H "Authorization: Bearer $ADMIN_TOKEN" | python -c "
+import sys,json
+d=json.load(sys.stdin)
+print(f\"  inbox: {d['total']} notification(s), {d['unread']} unread\")
+for n in d['items'][:3]:
+    print(f\"   - [{n['type']}] {n['title']}\")
+"
+echo "media + notifications OK"
+
 echo "# TODO(A3) US-34..US-36 wallet"
 echo "# TODO(B1) US-37..US-39 festival"
 
