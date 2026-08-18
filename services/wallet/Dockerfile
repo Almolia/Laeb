@@ -13,6 +13,7 @@ COPY libs/shared_kernel /libs/shared_kernel
 RUN pip install --no-cache-dir -e /libs/shared_kernel
 
 COPY services/wallet/app /app/app
+COPY services/wallet/tests /app/tests
 COPY services/wallet/migrations /app/migrations
 COPY services/wallet/alembic.ini /app/alembic.ini
 

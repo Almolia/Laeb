@@ -25,3 +25,7 @@ CREATE DATABASE festival OWNER festival_user;
 
 CREATE USER achievements_user WITH PASSWORD 'servicepass';
 CREATE DATABASE achievements OWNER achievements_user;
+
+-- Dedicated database for wallet's opt-in concurrency/idempotency suites, so they
+-- run against a real Postgres without touching live wallet data.
+CREATE DATABASE wallet_test OWNER wallet_user;
