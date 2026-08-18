@@ -9,6 +9,7 @@ PRF="$BASE/api/v1/profile"
 FRM="$BASE/api/v1/forum"
 MED="$BASE/api/v1/media"
 NTF="$BASE/api/v1/notification"
+ACH="$BASE/api/v1/achievements"
 
 jget() { python -c "import sys,json;d=json.load(sys.stdin);print(eval('d'+sys.argv[1]))" "$1"; }
 
@@ -89,9 +90,9 @@ echo "  US-31 comment added"
 
 # US-32 emoji feedback (reacting again REPLACES the previous emoji)
 curl -sf -X POST "$FRM/posts/$POST_ID/reactions" -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H 'content-type: application/json' -d '{"emoji":"\U0001F525"}' >/dev/null
+  -H 'content-type: application/json' -d '{"emoji":"🔥"}' >/dev/null
 RC=$(curl -sf -X POST "$FRM/posts/$POST_ID/reactions" -H "Authorization: Bearer $ADMIN_TOKEN" \
-  -H 'content-type: application/json' -d '{"emoji":"\U0001F44D"}' | jget "['reactionCount']")
+  -H 'content-type: application/json' -d '{"emoji":"👍"}' | jget "['reactionCount']")
 echo "  US-32 reactionCount after reacting twice as one user: $RC (must be 1)"
 
 # US-33 search within this game's forum
@@ -123,6 +124,16 @@ for n in d['items'][:3]:
     print(f\"   - [{n['type']}] {n['title']}\")
 "
 echo "media + notifications OK"
+
+echo "# bonus feature: achievements (pure event consumer, zero changes elsewhere)"
+curl -sf "$ACH/me" -H "Authorization: Bearer $ADMIN_TOKEN" | python -c "
+import sys,json
+d=json.load(sys.stdin)
+print(f\"  level {d['level']} - {d['totalXp']} XP - {d['unlockedCount']}/{d['totalCount']} badges\")
+for a in d['unlocked'][:3]:
+    print(f\"   {a['icon']} {a['title']}\")
+"
+echo "achievements OK"
 
 echo "# TODO(A3) US-34..US-36 wallet"
 echo "# TODO(B1) US-37..US-39 festival"
