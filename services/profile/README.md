@@ -114,11 +114,19 @@ used by identity/catalog/order on `main`.
 ## Tests
 
 ```bash
-# pure domain, no Docker needed
-cd services/profile && PYTHONPATH=. pytest tests -q     # 19 tests
-# or in the container
+# pure domain -- no Docker, no database, no broker
+cd services/profile && PYTHONPATH=. pytest tests -q          # 19 tests
 docker compose exec profile pytest -q
+
+# live integration against the running containers
+docker compose up -d postgres redis rabbitmq profile profile-worker
+pip install httpx pyjwt pika
+python scripts/verify_b3.py
 ```
+
+**Verified live:** 19/19 unit tests and 17/17 integration checks pass, covering
+US-05..US-08, the gift-ownership rule, refund retraction, presence expiry, redelivery
+idempotency and the error envelope.
 
 ## Local run
 
@@ -131,5 +139,11 @@ open http://localhost:8002/docs
 ## Known gaps
 
 - `achievements` block on the profile (bonus feature) is not wired yet — Phase 4 of B3.
-- `scripts/demo.sh` section for US-05..US-08 is filled in during Phase 4 (integration),
-  once Forum exists to produce `forum.post_stats_changed` end to end.
+- **Readiness semantics.** This service registers `presence.ping` as a readiness check,
+  but Redis is a *soft* dependency here — the profile still serves correctly with
+  presence degraded to "offline". `shared_kernel.health` currently returns HTTP 200 even
+  when a check fails (the body reports `status: degraded`), which happens to be the
+  right outcome for this service. **B2:** if the Kubernetes readiness probe is pointed at
+  `/ready`, be aware it never fails today; making it return 503 would need per-check
+  hard/soft classification first, otherwise Profile pods would drop out of the load
+  balancer over a dependency it tolerates by design.
