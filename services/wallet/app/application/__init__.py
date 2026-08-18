@@ -1,1 +1,1 @@
-
+"""Wallet use cases."""

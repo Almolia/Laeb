@@ -1,1 +1,1 @@
-
+"""Framework-independent Wallet domain."""

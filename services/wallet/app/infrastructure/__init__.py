@@ -1,1 +1,1 @@
-
+"""Database and messaging adapters."""
