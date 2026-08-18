@@ -164,8 +164,12 @@ def execute_refund_saga(db: Session, order_id: uuid.UUID, user_id: str, correlat
     order.status = "REFUNDED"
     db.add(RefundRequest(order_id=order.id, requested_by=user_id, status="APPROVED", reason="USER_REQUEST"))
 
+    # userId is whoever LOSES the game, which for a gift is the recipient, not the
+    # buyer who paid. Publishing the buyer here would have stripped the game from the
+    # wrong library and left the recipient owning a refunded game.
     enqueue(db, "order.refund_issued", {
-        "orderId": str(order.id), "gameId": str(order.game_id), "userId": str(user_id),
+        "orderId": str(order.id), "gameId": str(order.game_id),
+        "userId": str(order.recipient_id), "refundedToUserId": str(order.buyer_id),
         "amountMinor": order.base_price_minor
     }, producer="order")
 
