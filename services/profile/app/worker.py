@@ -13,7 +13,7 @@ import logging
 import time
 
 from shared_kernel.config import settings
-from shared_kernel.db import Base, engine, session_factory
+from shared_kernel.db import init_schema, session_factory
 from shared_kernel.events import EventEnvelope, consume
 from shared_kernel.inbox import claim
 from shared_kernel.logging import setup_logging
@@ -118,21 +118,8 @@ def handle(env: EventEnvelope) -> None:
         log.info("projected event=%s %s", env.eventName, env.eventId)
 
 
-def _wait_for_database(attempts: int = 30, delay: float = 2.0) -> None:
-    """The API container normally wins the race to create_all(); the worker just
-    needs the tables to exist before it starts consuming."""
-    for attempt in range(1, attempts + 1):
-        try:
-            Base.metadata.create_all(bind=engine())
-            return
-        except Exception:
-            log.warning("database not ready (attempt %d/%d)", attempt, attempts)
-            time.sleep(delay)
-    raise RuntimeError("database never became available")
-
-
 if __name__ == "__main__":
-    _wait_for_database()
+    init_schema()
     log.info("profile worker starting; queue=%s keys=%s", QUEUE, ROUTING_KEYS)
     while True:
         try:

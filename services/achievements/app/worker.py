@@ -10,7 +10,7 @@ import threading
 import time
 
 from shared_kernel.config import settings
-from shared_kernel.db import Base, engine, session_factory
+from shared_kernel.db import init_schema, session_factory
 from shared_kernel.events import EventEnvelope, consume
 from shared_kernel.inbox import claim
 from shared_kernel.logging import setup_logging
@@ -58,19 +58,8 @@ def _consume_loop() -> None:
             time.sleep(5)
 
 
-def _wait_for_database(attempts: int = 30, delay: float = 2.0) -> None:
-    for attempt in range(1, attempts + 1):
-        try:
-            Base.metadata.create_all(bind=engine())
-            return
-        except Exception:
-            log.warning("database not ready (attempt %d/%d)", attempt, attempts)
-            time.sleep(delay)
-    raise RuntimeError("database never became available")
-
-
 if __name__ == "__main__":
-    _wait_for_database()
+    init_schema()
     log.info("achievements worker starting; queue=%s keys=%s", QUEUE, ROUTING_KEYS)
     threading.Thread(target=_consume_loop, name="achievements-consumer", daemon=True).start()
     run_publisher()
