@@ -28,10 +28,12 @@ from app.domain.model import (
 )
 from app.infrastructure import presence
 from app.infrastructure.models import (
+    AchievementRow,
     GameTitleRow,
     ProfileRow,
     PurchasedGameRow,
     TopPostRow,
+    UserLevelRow,
 )
 
 log = logging.getLogger(__name__)
@@ -97,6 +99,7 @@ def get_profile(db: Session, user_id: str) -> dict:
         "online": presence.is_online(row.user_id),
         "purchasedGames": list_purchased_games(db, user_id),
         "topPosts": list_top_posts(db, user_id),
+        "achievements": get_achievements(db, user_id),
         "createdAt": row.created_at.isoformat() if row.created_at else None,
     }
 
@@ -176,3 +179,30 @@ def get_presence(user_id: str) -> dict:
 
 def get_bulk_presence(user_ids: list[str]) -> dict[str, bool]:
     return presence.bulk_online(user_ids)
+
+
+def get_achievements(db: Session, user_id: str, recent: int = 5) -> dict:
+    """Bonus feature, read from this service's own projection -- no call to the
+    Achievements service, exactly like purchases and top posts."""
+    level_row = db.get(UserLevelRow, user_id)
+    rows = db.execute(
+        select(AchievementRow)
+        .where(AchievementRow.user_id == user_id)
+        .order_by(AchievementRow.unlocked_at.desc())
+    ).scalars().all()
+
+    return {
+        "level": level_row.level if level_row else 1,
+        "totalXp": level_row.total_xp if level_row else 0,
+        "unlockedCount": len(rows),
+        "recent": [
+            {
+                "code": r.code,
+                "title": r.title,
+                "icon": r.icon,
+                "xp": r.xp,
+                "unlockedAt": r.unlocked_at.isoformat() if r.unlocked_at else None,
+            }
+            for r in rows[:recent]
+        ],
+    }

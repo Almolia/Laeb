@@ -2,7 +2,7 @@
 set -euo pipefail
 
 BASE="${GATEWAY_URL:-http://localhost:8000}"
-SERVICES=(identity profile catalog order wallet review trading forum festival media notification)
+SERVICES=(identity profile catalog order wallet review trading forum festival media notification achievements)
 failed=0
 
 for s in "${SERVICES[@]}"; do

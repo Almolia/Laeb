@@ -82,6 +82,7 @@ Exchange `platform.events`, type `topic`, durable. Routing key = `eventName`. On
 | `item.granted` | trading | `itemId, gameId, userId, quantity` | notification |
 | `forum.post_stats_changed` | forum | `postId, authorId, gameId, title, reactionCount, commentCount` | profile, achievements |
 | `forum.post_deleted` | forum | `postId, authorId, gameId` | profile |
+| `achievement.unlocked` | achievements | `userId, code, title, icon, xp, totalXp, level` | profile, notification |
 | `festival.started` | festival | `festivalId, entries:[{gameId, discountPercent}], startsAt, endsAt` | catalog, notification |
 | `festival.ended` | festival | `festivalId` | catalog |
 | `wallet.topped_up` | wallet | `userId, amountMinor, source` | notification |

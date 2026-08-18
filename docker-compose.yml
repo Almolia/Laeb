@@ -456,6 +456,38 @@ services:
       mongo: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+
+  achievements:
+    build: { context: ., dockerfile: services/achievements/Dockerfile }
+    environment:
+      <<: *service-env
+      SERVICE_NAME: achievements
+      DATABASE_URL: postgresql+psycopg://achievements_user:${SERVICE_DB_PASSWORD:-servicepass}@postgres:5432/achievements
+    ports: ["8012:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.achievements.rule=PathPrefix(`/api/v1/achievements`)
+      - traefik.http.services.achievements.loadbalancer.server.port=8000
+      - traefik.http.routers.achievements.middlewares=ratelimit@docker
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      retries: 5
+
+  achievements-worker:
+    build: { context: ., dockerfile: services/achievements/Dockerfile }
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: achievements-worker
+      DATABASE_URL: postgresql+psycopg://achievements_user:${SERVICE_DB_PASSWORD:-servicepass}@postgres:5432/achievements
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
 volumes:
   pgdata:
   mongodata:

@@ -33,6 +33,7 @@ ROUTING_KEYS = [
     "order.refund_issued",
     "forum.post_stats_changed",
     "forum.post_deleted",
+    "achievement.unlocked",
 ]
 
 
@@ -99,6 +100,18 @@ def handle(env: EventEnvelope) -> None:
             # forever, since nothing else ever revisits that row.
             projections.remove_top_post(
                 db, user_id=payload["authorId"], post_id=payload["postId"]
+            )
+
+        elif env.eventName == "achievement.unlocked":
+            projections.unlock_achievement(
+                db,
+                user_id=payload["userId"],
+                code=payload["code"],
+                title=payload.get("title"),
+                icon=payload.get("icon"),
+                xp=int(payload.get("xp", 0)),
+                total_xp=int(payload.get("totalXp", 0)),
+                level=int(payload.get("level", 1)),
             )
 
         db.commit()

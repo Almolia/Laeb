@@ -24,10 +24,12 @@ from sqlalchemy.orm import Session
 
 from app.domain.model import TOP_POSTS_LIMIT, post_score
 from app.infrastructure.models import (
+    AchievementRow,
     GameTitleRow,
     ProfileRow,
     PurchasedGameRow,
     TopPostRow,
+    UserLevelRow,
 )
 
 log = logging.getLogger(__name__)
@@ -205,5 +207,37 @@ def remove_top_post(db: Session, user_id: str, post_id: str) -> None:
     db.execute(
         delete(TopPostRow).where(
             TopPostRow.user_id == user_id, TopPostRow.post_id == post_id
+        )
+    )
+
+
+# --- achievement.unlocked (bonus feature) --------------------------------------
+
+def unlock_achievement(
+    db: Session,
+    user_id: str,
+    code: str,
+    title: str | None,
+    icon: str | None,
+    xp: int,
+    total_xp: int,
+    level: int,
+) -> None:
+    """Idempotent: a redelivered unlock upserts rather than duplicating the badge."""
+    db.execute(
+        insert(AchievementRow)
+        .values(user_id=user_id, code=code, title=title, icon=icon,
+                xp=xp, unlocked_at=_now())
+        .on_conflict_do_update(
+            index_elements=[AchievementRow.user_id, AchievementRow.code],
+            set_={"title": title, "icon": icon, "xp": xp},
+        )
+    )
+    db.execute(
+        insert(UserLevelRow)
+        .values(user_id=user_id, total_xp=total_xp, level=level, updated_at=_now())
+        .on_conflict_do_update(
+            index_elements=[UserLevelRow.user_id],
+            set_={"total_xp": total_xp, "level": level, "updated_at": _now()},
         )
     )

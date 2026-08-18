@@ -111,3 +111,39 @@ class GameTitleRow(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, server_default=text("now()")
     )
+
+
+class AchievementRow(Base):
+    """PROJECTION fed by `achievement.unlocked` from the Achievements service.
+
+    Keeps the profile page a single-database read even though badges are owned by a
+    different service -- the same rule that governs purchased_games and top_posts.
+    """
+
+    __tablename__ = "user_achievements"
+
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    code: Mapped[str] = mapped_column(String(40), primary_key=True)
+    title: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    icon: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    xp: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    unlocked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, server_default=text("now()")
+    )
+
+
+class UserLevelRow(Base):
+    """PROJECTION: current level and XP, last value wins."""
+
+    __tablename__ = "user_levels"
+
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    total_xp: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    level: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, server_default=text("now()")
+    )

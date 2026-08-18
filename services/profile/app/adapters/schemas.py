@@ -32,6 +32,21 @@ class TopPostOut(BaseModel):
     score: int
 
 
+class AchievementOut(BaseModel):
+    code: str
+    title: str | None = None
+    icon: str | None = None
+    xp: int = 0
+    unlockedAt: str | None = None
+
+
+class AchievementsSummaryOut(BaseModel):
+    level: int = 1
+    totalXp: int = 0
+    unlockedCount: int = 0
+    recent: list[AchievementOut] = Field(default_factory=list)
+
+
 class ProfileOut(BaseModel):
     userId: str
     username: str
@@ -41,6 +56,7 @@ class ProfileOut(BaseModel):
     online: bool = False
     purchasedGames: list[PurchasedGameOut] = Field(default_factory=list)
     topPosts: list[TopPostOut] = Field(default_factory=list)
+    achievements: AchievementsSummaryOut = Field(default_factory=AchievementsSummaryOut)
     createdAt: str | None = None
 
 
