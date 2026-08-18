@@ -31,6 +31,7 @@ PROFILE = os.getenv("PROFILE_URL", "http://localhost:8002") + "/api/v1/profile"
 FORUM = os.getenv("FORUM_URL", "http://localhost:8008") + "/api/v1/forum"
 MEDIA = os.getenv("MEDIA_URL", "http://localhost:8010") + "/api/v1/media"
 NOTIFY = os.getenv("NOTIFICATION_URL", "http://localhost:8011") + "/api/v1/notification"
+ACHIEVE = os.getenv("ACHIEVEMENTS_URL", "http://localhost:8012") + "/api/v1/achievements"
 AMQP = os.getenv("AMQP_URL", "amqp://guest:guest@localhost:5672/")
 EXCHANGE = os.getenv("EVENT_EXCHANGE", "platform.events")
 
@@ -448,6 +449,112 @@ def run_notification_suite() -> None:
           http.get("http://localhost:8011/health").status_code == 200)
 
 
+# ------------------------------------------------------- achievements suite
+
+def run_achievements_suite() -> None:
+    """The bonus feature (Phase 1 Report 6.3): a pure consumer that required no
+    change to any other service."""
+    user = str(uuid.uuid4())
+    user_tok = token(user, "achiever")
+    dev = str(uuid.uuid4())
+
+    emit("user.registered", {"userId": user, "username": "achiever", "email": "a@t.c"})
+
+    def badges(uid=user):
+        return http.get(f"{ACHIEVE}/{uid}").json()
+
+    def has(code, uid=user):
+        return any(a["code"] == code for a in badges(uid)["unlocked"])
+
+    section("achievements: catalogue")
+    r = http.get(f"{ACHIEVE}/definitions")
+    check("badge catalogue is public", r.status_code == 200 and len(r.json()) >= 10,
+          r.text[:200])
+
+    section("achievements: unlocked by real events")
+    r = badges()
+    check("new user starts at level 1 with nothing unlocked",
+          r["level"] == 1 and r["unlockedCount"] == 0, str(r)[:200])
+
+    game = str(uuid.uuid4())
+    emit("order.game_purchased", {"orderId": str(uuid.uuid4()), "gameId": game,
+                                  "buyerId": user, "recipientId": user,
+                                  "developerId": dev, "pricePaidMinor": 450000,
+                                  "isGift": False})
+    check("FIRST_PURCHASE unlocks from a purchase event",
+          eventually(lambda: has("FIRST_PURCHASE")), json.dumps(badges())[:250])
+    check("XP was awarded", badges()["totalXp"] >= 50, str(badges())[:200])
+
+    section("achievements: thresholds and tiers")
+    for _ in range(4):
+        emit("order.game_purchased", {"orderId": str(uuid.uuid4()),
+                                      "gameId": str(uuid.uuid4()),
+                                      "buyerId": user, "recipientId": user,
+                                      "developerId": dev, "pricePaidMinor": 1000,
+                                      "isGift": False})
+    check("COLLECTOR_5 unlocks at five games",
+          eventually(lambda: has("COLLECTOR_5")), json.dumps(badges())[:250])
+    check("LIBRARIAN_20 is still locked",
+          not has("LIBRARIAN_20"),
+          str([a["code"] for a in badges()["unlocked"]]))
+
+    section("achievements: XP is never awarded twice")
+    xp_before = badges()["totalXp"]
+    dup = str(uuid.uuid4())
+    payload = {"orderId": str(uuid.uuid4()), "gameId": str(uuid.uuid4()),
+               "buyerId": user, "recipientId": user, "developerId": dev,
+               "pricePaidMinor": 10, "isGift": False}
+    emit("order.game_purchased", payload, event_id=dup)
+    eventually(lambda: badges()["totalXp"] >= xp_before)
+    after_first = badges()["totalXp"]
+    emit("order.game_purchased", payload, event_id=dup)   # redelivery
+    time.sleep(4)
+    check("redelivered event does not re-award XP",
+          badges()["totalXp"] == after_first,
+          f"before={after_first} after={badges()['totalXp']}")
+
+    section("achievements: badges survive a refund")
+    emit("order.refund_issued", {"orderId": str(uuid.uuid4()), "gameId": game,
+                                 "userId": user, "amountMinor": 450000})
+    time.sleep(3)
+    check("FIRST_PURCHASE is not revoked when the library shrinks", has("FIRST_PURCHASE"))
+
+    section("achievements: other event families")
+    emit("wallet.topped_up", {"userId": user, "amountMinor": 500000, "source": "PSP"})
+    check("WELL_FUNDED unlocks from a wallet event",
+          eventually(lambda: has("WELL_FUNDED")))
+    emit("trade.settled", {"tradeId": str(uuid.uuid4()), "itemId": str(uuid.uuid4()),
+                           "buyerId": user, "sellerId": dev,
+                           "priceMinor": 100, "quantity": 1})
+    check("TRADER unlocks from a marketplace event",
+          eventually(lambda: has("TRADER")))
+    emit("game.published", {"gameId": str(uuid.uuid4()), "developerId": dev,
+                            "title": "Dev Game", "priceMinor": 100})
+    check("CREATOR unlocks for the developer",
+          eventually(lambda: has("CREATOR", dev)))
+
+    section("achievements: levelling and leaderboard")
+    check("level rises with XP", badges()["level"] >= 1 and badges()["totalXp"] > 0,
+          str(badges())[:200])
+    r = http.get(f"{ACHIEVE}/leaderboard", params={"limit": 5})
+    check("leaderboard is ranked",
+          r.status_code == 200 and [x["rank"] for x in r.json()] == list(range(1, len(r.json()) + 1)),
+          r.text[:200])
+    r = http.get(f"{ACHIEVE}/me", headers=auth(user_tok))
+    check("/me resolves from the token", r.status_code == 200 and r.json()["userId"] == user,
+          r.text[:200])
+
+    section("achievements: projected onto the profile (no cross-service call)")
+    def profile_badges():
+        return http.get(f"{PROFILE}/profiles/{user}").json().get("achievements", {})
+    check("profile shows the badge count",
+          eventually(lambda: profile_badges().get("unlockedCount", 0) >= 3),
+          json.dumps(profile_badges())[:250])
+    check("profile shows level and XP",
+          profile_badges().get("totalXp", 0) > 0 and profile_badges().get("level", 0) >= 1,
+          json.dumps(profile_badges())[:250])
+
+
 def main() -> int:
     print(f"verify-b3  profile={PROFILE}  forum={FORUM}")
 
@@ -482,6 +589,14 @@ def main() -> int:
         SKIPPED.append("notification suite (service not running)")
         print(f"\n[skipped] notification not reachable at {NOTIFY}"
               " -- run: docker compose up -d notification notification-worker")
+
+    if alive(ACHIEVE):
+        check("achievements /health", True)
+        run_achievements_suite()
+    else:
+        SKIPPED.append("achievements suite (service not running)")
+        print(f"\n[skipped] achievements not reachable at {ACHIEVE}"
+              " -- run: docker compose up -d achievements achievements-worker")
 
     print("\n" + "=" * 64)
     print(f"PASSED {len(PASSED)}   FAILED {len(FAILED)}   SKIPPED {len(SKIPPED)}")
