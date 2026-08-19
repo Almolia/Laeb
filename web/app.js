@@ -21,6 +21,14 @@ const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now())
 const initials = (n) => (n || '?').slice(0, 2).toUpperCase();
 const has = (...roles) => !!S.user && (S.user.roles || []).some(r => r === 'ADMIN' || roles.includes(r));
 
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const next = cur === 'dark' ? 'light' : cur === 'light' ? '' : 'dark';
+  if (next) document.documentElement.setAttribute('data-theme', next);
+  else document.documentElement.removeAttribute('data-theme');
+  localStorage.setItem('laeb.theme', next);
+}
+
 function toast(msg, kind = 'ok') {
   const t = el(`<div class="toast ${kind}"><span>${kind === 'ok' ? '✓' : '⚠'}</span><span>${esc(msg)}</span></div>`);
   $('#toasts').appendChild(t);
@@ -77,7 +85,9 @@ function signOut(silent) {
   localStorage.removeItem('laeb.token'); localStorage.removeItem('laeb.user');
   if (S.heartbeat) clearInterval(S.heartbeat);
   if (!silent) toast('Signed out');
-  location.hash = '#/login'; render();
+  document.body.classList.remove('locked');
+  location.hash = '#/';
+  render();
 }
 function startHeartbeat() {
   if (S.heartbeat) clearInterval(S.heartbeat);
@@ -102,7 +112,6 @@ const NAV = [
 function renderChrome() {
   const bar = $('#topbar');
   if (!S.user) { bar.hidden = true; return; }
-  bar.hidden = false;
   const here = location.hash.split('/')[1] || 'store';
   $('#nav').innerHTML = NAV
     .filter(n => !n.roles || has(...n.roles))
@@ -154,46 +163,199 @@ function modal({ title, body, confirm = 'Confirm', onConfirm, danger }) {
 /* ---------- views ---------- */
 const V = {};
 
-V.login = () => {
-  const wrap = el(`<div class="auth-wrap"><div class="auth-card">
-    <div class="auth-brand"><div class="mark">◆</div><h1>Laeb</h1>
-      <p class="sub">Publish, buy, trade and talk about games.</p></div>
-    <div class="card pad-lg">
-      <div class="tabs"><button class="active" data-tab="in">Sign in</button><button data-tab="up">Create account</button></div>
-      <form id="f">
-        <div class="field" id="email-field" hidden><label for="email">Email</label><input id="email" type="email" autocomplete="email" /></div>
-        <div class="field"><label for="u">Username</label><input id="u" type="text" autocomplete="username" required /></div>
-        <div class="field"><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required /></div>
-        <button class="btn primary block" type="submit" id="go">Sign in</button>
-      </form>
-      <p class="hint" style="text-align:center;margin-top:14px">
-        Demo administrator — <code class="mono">admin</code> / <code class="mono">admin123</code></p>
-    </div></div></div>`);
-  let mode = 'in';
-  wrap.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
-    mode = b.dataset.tab;
-    wrap.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('active', x === b));
-    $('#email-field', wrap).hidden = mode === 'in';
-    $('#email', wrap).required = mode === 'up';
-    $('#go', wrap).textContent = mode === 'in' ? 'Sign in' : 'Create account';
-  });
-  $('#f', wrap).onsubmit = async (e) => {
-    e.preventDefault();
-    const btn = $('#go', wrap); btn.disabled = true;
-    const username = $('#u', wrap).value.trim(), password = $('#p', wrap).value;
+V.landing = async () => {
+  const v = el(`<div class="landing">
+    <div class="landing-nav">
+      <a class="brand" href="#/">
+        <img class="brand-logo" src="/laeb-mark.png" alt="Laeb" />
+        <span class="brand-word">Laeb</span>
+      </a>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="lt" title="Toggle theme" aria-label="Toggle theme">◐</button>
+      <a class="btn" href="#/login">Sign in</a>
+      <a class="btn primary" href="#/signup">Create account</a>
+    </div>
+
+    <section class="hero">
+      <div>
+        <div class="gold-rule"></div>
+        <h1>Where games find<br/>their <span class="accent">players</span>.</h1>
+        <p class="lede">A marketplace for independent studios and the people who love
+          what they make. Publish, buy, gift, trade in-game items, and argue about
+          builds in the forums.</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#/signup">Create your account</a>
+          <a class="btn" href="#/login">I already have one</a>
+        </div>
+        <div class="hero-stats" id="stats">
+          <div><div class="n" id="s-games">—</div><div class="l">games published</div></div>
+          <div><div class="n" id="s-players">—</div><div class="l">ranked players</div></div>
+          <div><div class="n" id="s-sale">—</div><div class="l">on sale now</div></div>
+        </div>
+      </div>
+      <div class="hero-art"><img src="/laeb.png" alt="Laeb" /></div>
+    </section>
+
+    <section class="band">
+      <div class="band-inner">
+        <h2 class="section-title">Featured in the store</h2>
+        <p class="section-sub">A glimpse of what is on sale today.</p>
+        <div class="grid cards" id="featured"></div>
+      </div>
+    </section>
+
+    <section class="band" style="background:var(--bg);border-top:none">
+      <div class="band-inner">
+        <h2 class="section-title">Everything in one place</h2>
+        <p class="section-sub">Built as independent services, so the store stays up even when the forums are busy.</p>
+        <div class="features">
+          <div class="feature"><div class="ico">🎮</div><h3>Buy and gift</h3>
+            <p>Pay from your wallet, or send a game to a friend with a note attached.</p></div>
+          <div class="feature"><div class="ico">📈</div><h3>Trade items</h3>
+            <p>A real order book. Bid above someone's ask and you still pay their price.</p></div>
+          <div class="feature"><div class="ico">💬</div><h3>Talk about it</h3>
+            <p>Every game gets a forum, with search, media and emoji reactions.</p></div>
+          <div class="feature"><div class="ico">🎉</div><h3>Festivals</h3>
+            <p>Seasonal sales, agreed with the developers who made the games.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="landing-foot">
+      <img class="brand-logo" src="/laeb-mark.png" alt="" style="height:20px;opacity:.75" />
+      <span>Laeb — a microservices coursework project.</span>
+      <span class="spacer"></span>
+      <span>Group 3</span>
+    </footer>
+  </div>`);
+
+  $('#lt', v).onclick = toggleTheme;
+
+  // The store is public, so the landing page shows real inventory rather than mockups.
+  (async () => {
     try {
-      if (mode === 'up') {
+      const d = await api('/catalog/games?state=Published&size=40', { auth: false });
+      const all = d.items || d;
+      // Prefer titles that actually have cover art, so the shop window never leads
+      // with placeholder tiles.
+      const withArt = all.filter(g => (g.mediaUrls || []).length);
+      const items = (withArt.length >= 4 ? withArt : [...withArt, ...all]).slice(0, 4);
+      const box = $('#featured', v);
+      box.innerHTML = '';
+      if (!items.length) { box.innerHTML = '<p class="muted">The store is being stocked.</p>'; return; }
+      for (const g of items) {
+        const card = gameCard(g);
+        card.setAttribute('href', '#/login');
+        box.appendChild(card);
+      }
+      hydratePrices(items, box);
+      $('#s-games', v).textContent = d.total ?? items.length;
+      let onSale = 0;
+      await Promise.all((d.items || d).map(async g => {
+        try { const p = await api(`/catalog/games/${g.gameId}/effective-price`, { auth: false });
+          if (p.discountPercent) onSale++; } catch {}
+      }));
+      $('#s-sale', v).textContent = onSale;
+    } catch { $('#featured', v).innerHTML = '<p class="muted">Store preview unavailable.</p>'; }
+    try {
+      const b = await api('/achievements/leaderboard?limit=50', { auth: false });
+      $('#s-players', v).textContent = (Array.isArray(b) ? b.length : 0) || '—';
+    } catch {}
+  })();
+
+  return v;
+};
+
+V.auth = (mode) => {
+  let signup = mode === 'signup';
+  const v = el(`<div class="auth">
+    <aside class="auth-aside">
+      <div class="top"><img src="/laeb-mark.png" alt="" /><span>Laeb</span></div>
+      <div class="mid">
+        <blockquote>Games worth keeping.</blockquote>
+        <p class="sub">Join the players buying, gifting and trading on Laeb.</p>
+      </div>
+      <div class="points">
+        <div><span class="tick">✓</span> Buy and gift from one wallet</div>
+        <div><span class="tick">✓</span> Trade items on an open order book</div>
+        <div><span class="tick">✓</span> Reviews written only by people who own the game</div>
+      </div>
+    </aside>
+
+    <div class="auth-main">
+      <div class="auth-form">
+        <div class="mobile-mark"><img src="/laeb-mark.png" alt="Laeb" /></div>
+        <h1 id="title"></h1>
+        <p class="sub" id="subtitle"></p>
+        <form id="f" novalidate>
+          <div class="field"><label for="u">Username</label>
+            <input id="u" type="text" autocomplete="username" autocapitalize="none" required /></div>
+          <div class="field" id="email-field" hidden><label for="email">Email</label>
+            <input id="email" type="email" autocomplete="email" /></div>
+          <div class="field"><label for="p">Password</label>
+            <input id="p" type="password" autocomplete="current-password" required />
+            <p class="hint" id="pwhint" hidden>At least 8 characters.</p></div>
+          <button class="btn primary block" type="submit" id="go"></button>
+        </form>
+        <div class="auth-switch" id="switch"></div>
+        <div class="auth-hint">
+          Trying the demo? Sign in as <code>admin</code> / <code>admin123</code>.
+        </div>
+      </div>
+    </div>
+  </div>`);
+
+  const paint = () => {
+    $('#title', v).textContent = signup ? 'Create your account' : 'Welcome back';
+    $('#subtitle', v).textContent = signup
+      ? 'A wallet, a library and a name on the forums.'
+      : 'Sign in to your library, wallet and forums.';
+    $('#go', v).textContent = signup ? 'Create account' : 'Sign in';
+    $('#email-field', v).hidden = !signup;
+    $('#email', v).required = signup;
+    $('#pwhint', v).hidden = !signup;
+    $('#p', v).setAttribute('autocomplete', signup ? 'new-password' : 'current-password');
+    $('#switch', v).innerHTML = signup
+      ? `Already have an account? <button type="button" id="sw">Sign in</button>`
+      : `New to Laeb? <button type="button" id="sw">Create an account</button>`;
+    $('#sw', v).onclick = () => {
+      signup = !signup;
+      history.replaceState(null, '', signup ? '#/signup' : '#/login');
+      paint();
+      $('#u', v).focus();
+    };
+  };
+  paint();
+
+  $('#f', v).onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('#go', v);
+    const username = $('#u', v).value.trim();
+    const password = $('#p', v).value;
+    if (!username || !password) return toast('Enter a username and password', 'err');
+    if (signup && password.length < 8) return toast('Password must be at least 8 characters', 'err');
+    btn.disabled = true;
+    btn.textContent = signup ? 'Creating…' : 'Signing in…';
+    try {
+      if (signup) {
         await api('/identity/auth/register', { method: 'POST', auth: false,
-          body: { username, email: $('#email', wrap).value.trim(), password } });
-        toast('Account created — signing you in');
+          body: { username, email: $('#email', v).value.trim(), password } });
       }
       const r = await api('/identity/auth/login', { method: 'POST', auth: false, body: { username, password } });
-      const me = await (async () => { S.token = r.accessToken; return api('/identity/auth/me'); })();
+      S.token = r.accessToken;
+      const me = await api('/identity/auth/me');
       saveSession(r.accessToken, me);
-      location.hash = '#/store'; render();
-    } catch (err) { toast(err.message, 'err'); btn.disabled = false; }
+      toast(signup ? `Welcome to Laeb, ${me.username}` : `Welcome back, ${me.username}`);
+      location.hash = '#/store';
+    } catch (err) {
+      toast(err.message, 'err');
+      btn.disabled = false;
+      paint();
+    }
   };
-  return wrap;
+
+  setTimeout(() => $('#u', v)?.focus(), 30);
+  return v;
 };
 
 V.store = async () => {
@@ -210,22 +372,29 @@ V.store = async () => {
       if (!items.length) { list.innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="big">🔍</div>No games found.</div>`; return; }
       list.innerHTML = '';
       for (const g of items) list.appendChild(gameCard(g));
-      items.forEach(async g => {
-        try {
-          const p = await api(`/catalog/games/${g.gameId}/effective-price`, { auth: false });
-          const box = $(`#price-${g.gameId}`, list); if (!box) return;
-          box.innerHTML = p.discountPercent
-            ? `<span class="was">${money(p.basePriceMinor)}</span>${p.effectivePriceMinor === 0 ? 'Free' : money(p.effectivePriceMinor)}
-               <span class="tag accent" style="margin-left:6px">−${p.discountPercent}%</span>`
-            : money(p.effectivePriceMinor);
-        } catch {}
-      });
+      hydratePrices(items, list);
     } catch (e) { list.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   };
   let t; $('#q', v).oninput = (e) => { clearTimeout(t); t = setTimeout(() => load(e.target.value.trim()), 280); };
   load('');
   return v;
 };
+
+function hydratePrices(items, root) {
+  // Prices are fetched per card so a festival discount shows the struck-through
+  // original next to the effective price.
+  items.forEach(async g => {
+    try {
+      const p = await api(`/catalog/games/${g.gameId}/effective-price`, { auth: false });
+      const box = $(`#price-${g.gameId}`, root);
+      if (!box) return;
+      box.innerHTML = p.discountPercent
+        ? `<span class="was">${money(p.basePriceMinor)}</span>${p.effectivePriceMinor === 0 ? 'Free' : money(p.effectivePriceMinor)}
+           <span class="tag accent" style="margin-left:6px">−${p.discountPercent}%</span>`
+        : (p.effectivePriceMinor === 0 ? 'Free' : money(p.effectivePriceMinor));
+    } catch {}
+  });
+}
 
 const gameCard = (g) => el(`<a class="card link" href="#/game/${g.gameId}">
   <div class="game-cover">${g.mediaUrls?.[0] ? `<img src="${esc(g.mediaUrls[0])}" alt="" onerror="this.remove()">` : '🎮'}</div>
@@ -235,10 +404,14 @@ const gameCard = (g) => el(`<a class="card link" href="#/game/${g.gameId}">
   <span class="spacer"></span>${g.genre ? `<span class="tag">${esc(g.genre)}</span>` : ''}</div></a>`);
 
 V.game = async (id) => {
-  const [g, price] = await Promise.all([
+  const [g, price, own] = await Promise.all([
     api(`/catalog/games/${id}`, { auth: false }),
     api(`/catalog/games/${id}/effective-price`, { auth: false }).catch(() => null),
+    // can-review reports ownership, so the page can offer the right action instead
+    // of letting someone buy a game they already own and meet an error.
+    api(`/review/games/${id}/can-review`).catch(() => ({ owns: false })),
   ]);
+  const owned = !!own.owns;
   const v = el(`<div>
     <a class="btn ghost sm" href="#/store">← Store</a>
     <div class="grid two" style="margin-top:14px;align-items:start">
@@ -263,7 +436,10 @@ V.game = async (id) => {
           ${price?.discountPercent ? `<div class="row" style="margin-top:6px"><span class="tag accent">Festival −${price.discountPercent}%</span></div>` : ''}
           <div class="divider"></div>
           <div class="stack">
-            <button class="btn primary block" id="buy" ${g.state !== 'Published' ? 'disabled' : ''}>Buy now</button>
+            ${owned
+              ? `<div class="tag ok" style="justify-content:center;padding:9px">✓ In your library</div>
+                 <a class="btn block" href="#/library">Open library</a>`
+              : `<button class="btn primary block" id="buy" ${g.state !== 'Published' ? 'disabled' : ''}>Buy now</button>`}
             <button class="btn block" id="gift" ${g.state !== 'Published' ? 'disabled' : ''}>🎁 Gift to a friend</button>
             <a class="btn block" href="#/forum/${id}">💬 Community forum</a>
           </div>
@@ -271,12 +447,21 @@ V.game = async (id) => {
       </div>
     </div></div>`);
 
-  $('#buy', v).onclick = async (e) => {
-    e.target.disabled = true;
-    try { await api('/order/orders', { method: 'POST', idem: true, body: { gameId: id } });
-      toast('Purchased — it is in your library'); loadReviews(); refreshNotifCount(); }
-    catch (err) { toast(err.message, 'err'); }
-    e.target.disabled = false;
+  const buyBtn = $('#buy', v);
+  if (buyBtn) buyBtn.onclick = async (e) => {
+    const btn = e.target;
+    btn.disabled = true;
+    btn.textContent = 'Purchasing…';
+    try {
+      await api('/order/orders', { method: 'POST', idem: true, body: { gameId: id } });
+      toast('Purchased — it is in your library');
+      refreshNotifCount();
+      render();                       // re-render so the panel shows the library state
+    } catch (err) {
+      toast(err.message, 'err');
+      btn.disabled = false;
+      btn.textContent = 'Buy now';
+    }
   };
 
   $('#gift', v).onclick = () => modal({
@@ -963,8 +1148,12 @@ V.admin = async () => {
 };
 
 /* ---------- router ---------- */
+/* Routes marked `full` render edge-to-edge with no app chrome, and lock body
+   scrolling where the design is meant to fit the viewport. */
 const ROUTES = [
-  [/^#\/login$/, () => V.login()],
+  [/^#\/$/, V.landing, { full: true, public: true }],
+  [/^#\/login$/, () => V.auth('login'), { full: true, public: true, lock: true }],
+  [/^#\/signup$/, () => V.auth('signup'), { full: true, public: true, lock: true }],
   [/^#\/store$/, V.store],
   [/^#\/game\/(.+)$/, V.game],
   [/^#\/library$/, V.library],
@@ -981,39 +1170,47 @@ const ROUTES = [
 ];
 
 async function render() {
-  const hash = location.hash || (S.user ? '#/store' : '#/login');
-  if (!S.user && hash !== '#/login') { location.hash = '#/login'; return; }
-  if (S.user && hash === '#/login') { location.hash = '#/store'; return; }
+  const hash = location.hash || (S.user ? '#/store' : '#/');
 
-  renderChrome();
+  const entry = ROUTES.find(([re]) => re.test(hash));
+  const opts = entry?.[2] || {};
+
+  // Signed-in users never see the landing or auth pages; signed-out users are sent
+  // to the landing page, not straight at a bare login form.
+  if (!S.user && !opts.public) { location.hash = '#/'; return; }
+  if (S.user && opts.public) { location.hash = '#/store'; return; }
+
   const view = $('#view');
-  for (const [re, fn] of ROUTES) {
-    const m = hash.match(re);
-    if (!m) continue;
-    view.innerHTML = '<div class="card skeleton" style="height:200px"></div>';
-    try {
-      const node = await fn(...m.slice(1));
-      view.innerHTML = ''; view.appendChild(node);
-      window.scrollTo(0, 0);
-    } catch (e) {
-      view.innerHTML = `<div class="empty"><div class="big">⚠️</div><p>${esc(e.message)}</p>
-        <button class="btn" onclick="location.reload()">Retry</button></div>`;
-    }
+  $('#topbar').hidden = !!opts.full || !S.user;
+  view.classList.toggle('full', !!opts.full);
+  document.body.classList.toggle('locked', !!opts.lock);
+
+  if (S.user && !opts.full) renderChrome();
+
+  if (!entry) {
+    view.innerHTML = `<div class="empty"><div class="big">🧭</div>Page not found.
+      <a href="${S.user ? '#/store' : '#/'}" style="color:var(--accent-ink)">Go back</a>.</div>`;
     return;
   }
-  view.innerHTML = `<div class="empty"><div class="big">🧭</div>Page not found. <a href="#/store" style="color:var(--accent)">Go to the store</a>.</div>`;
+
+  const [re, fn] = entry;
+  const params = hash.match(re).slice(1);
+  view.innerHTML = opts.full ? '' : '<div class="card skeleton" style="height:200px"></div>';
+  try {
+    const node = await fn(...params);
+    view.innerHTML = '';
+    view.appendChild(node);
+    window.scrollTo(0, 0);
+  } catch (e) {
+    view.innerHTML = `<div class="empty"><div class="big">⚠️</div><p>${esc(e.message)}</p>
+      <button class="btn" onclick="location.reload()">Retry</button></div>`;
+  }
 }
 
 /* ---------- boot ---------- */
 window.addEventListener('hashchange', render);
 $('#notif-btn').onclick = () => { location.hash = '#/notifications'; };
-$('#theme-btn').onclick = () => {
-  const cur = document.documentElement.getAttribute('data-theme');
-  const next = cur === 'dark' ? 'light' : cur === 'light' ? '' : 'dark';
-  if (next) document.documentElement.setAttribute('data-theme', next);
-  else document.documentElement.removeAttribute('data-theme');
-  localStorage.setItem('laeb.theme', next);
-};
+$('#theme-btn').onclick = toggleTheme;
 const savedTheme = localStorage.getItem('laeb.theme');
 if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
 if (S.token) startHeartbeat();
