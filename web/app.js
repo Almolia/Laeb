@@ -234,8 +234,12 @@ V.landing = async () => {
   // The store is public, so the landing page shows real inventory rather than mockups.
   (async () => {
     try {
-      const d = await api('/catalog/games?state=Published&size=8', { auth: false });
-      const items = (d.items || d).slice(0, 4);
+      const d = await api('/catalog/games?state=Published&size=40', { auth: false });
+      const all = d.items || d;
+      // Prefer titles that actually have cover art, so the shop window never leads
+      // with placeholder tiles.
+      const withArt = all.filter(g => (g.mediaUrls || []).length);
+      const items = (withArt.length >= 4 ? withArt : [...withArt, ...all]).slice(0, 4);
       const box = $('#featured', v);
       box.innerHTML = '';
       if (!items.length) { box.innerHTML = '<p class="muted">The store is being stocked.</p>'; return; }
