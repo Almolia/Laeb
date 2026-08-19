@@ -11,6 +11,7 @@ COPY libs/shared_kernel /libs/shared_kernel
 RUN pip install --no-cache-dir -e /libs/shared_kernel
 
 COPY services/review/app /app/app
+COPY services/review/tests /app/tests
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

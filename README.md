@@ -1,163 +1,132 @@
-# Laeb — پلتفرم انتشار بازی
+<div align="center">
 
-پروژهٔ درس **طراحی سیستم‌های میکروسرویس** — گروه سوم.
+# ◆ Laeb
 
-| سند | محتوا |
-|---|---|
-| [Phase 1 Report.md](Phase%201%20Report.md) | معماری و نیازمندی‌های فاز ۱ |
-| [Phase 2 Plan.md](Phase%202%20Plan.md) | برنامهٔ پیاده‌سازی ۳روزه و نقش‌ها |
-| [Project Definition.pdf](Project%20Definition.pdf) | صورت پروژه |
-| [docs/contracts.md](docs/contracts.md) | قراردادهای API و رویدادها (فریزشده) |
-| [docs/HANDOFF.md](docs/HANDOFF.md) | راهنمای تحویل به بقیهٔ تیم |
-| [docs/adr/](docs/adr/) | تصمیم‌های معماری (ADR) |
+**A game distribution platform built as microservices**
+
+Group 3 · Microservice Systems Design · Phase 2
+
+</div>
 
 ---
 
-## اجرای سریع
+## Run it
+
+Requires Docker Desktop with ~6 GB of memory available.
 
 ```bash
+git clone <repo> && cd Laeb
 cp .env.example .env
-make up
-# حدود ۴۵ ثانیه صبر کنید تا healthcheckها سبز شوند
-bash scripts/smoke.sh
+make up          # or: docker compose up -d --build
+make seed        # populate a realistic demo dataset
+make open        # http://localhost:3001
 ```
 
-| آدرس | کاربرد |
+First build takes a few minutes; afterwards `make up` is seconds. `make fresh` wipes
+all data and starts clean.
+
+### Sign in
+
+`make seed` prints the accounts it created. There is always an administrator:
+
+| Account | Username | Password |
+|---|---|---|
+| Administrator | `admin` | `admin123` |
+| Developer / Support / Players | printed by `make seed` | `pass1234` |
+
+### Where things are
+
+| | URL |
 |---|---|
-| http://localhost:8000 | API Gateway (Traefik) |
-| http://localhost:8080 | داشبورد Traefik |
-| http://localhost:15672 | RabbitMQ (`guest` / `guest`) |
-| http://localhost:9001 | MinIO |
-| http://localhost:9090 | Prometheus |
-| http://localhost:3000 | Grafana (`admin` / `admin`) |
-| http://localhost:8020/docs | درگاه پرداخت جعلی (mock-psp) |
+| **Web client** | <http://localhost:3001> |
+| API gateway | <http://localhost:8000> |
+| API docs (any service) | <http://localhost:8003/docs> — swap the port |
+| RabbitMQ | <http://localhost:15672> · guest / guest |
+| MinIO console | <http://localhost:9001> · minioadmin / minioadmin |
+| Prometheus · Grafana | <http://localhost:9090> · <http://localhost:3000> |
+| Traefik dashboard | <http://localhost:8080> |
 
-OpenAPI هر سرویس: `http://localhost:8001/docs` تا `http://localhost:8011/docs`.
-
-> اگر `docker compose build` با خطای **Forbidden** از Docker Hub شکست خورد، یک registry mirror تنظیم کنید و دوباره بسازید.
+Service ports: identity 8001 · profile 8002 · catalog 8003 · order 8004 · wallet 8005 ·
+review 8006 · trading 8007 · forum 8008 · festival 8009 · media 8010 · notification 8011 ·
+achievements 8012.
 
 ---
 
-## خلاصهٔ کار انجام‌شده (نقش A1 — Platform & Foundation)
+## Verify it
 
-هدف A1 این نبود که منطق کسب‌وکار هر سرویس را کامل کند؛ هدف این بود که **ریپو قابل اجرا** شود و A2/A3 و Wave B بتوانند بدون بلاک شدن کار کنند.
-
-### ۱) اسکلت ریپوزیتوری
-
-- فایل‌های `.gitignore` و `.env.example` (JWT، دیتابیس‌ها، RabbitMQ، MinIO، ادمین)
-- ساختار پوشه‌ها: `libs/` ، `services/` ، `infra/` ، `mock-psp/` ، `scripts/` ، `docs/`
-- برنچ کاری: `feat/a1-platform`
-
-### ۲) Shared Kernel (`libs/shared_kernel`)
-
-کتابخانهٔ مشترک همهٔ سرویس‌ها با یک لیست وابستگی واحد:
-
-- تنظیمات محیطی، لاگ JSON، `X-Correlation-Id`
-- خطای یکسان (`error.code` / `message` / `correlationId`)
-- JWT و RBAC (`BASE_USER` / `DEVELOPER` / `SUPPORT` / `ADMIN`)
-- `/health` ، `/ready` ، `/metrics`
-- SQLAlchemy همزمان (sync)
-- RabbitMQ + Transactional Outbox + Inbox ایدمپوتنت
-- کلید ایدمپوتنسی برای عملیات مالی
-- پول فقط با **عدد صحیح minor unit** (تقسیم ۷۰/۳۰، surcharge هدیه ۰.۲٪، تخفیف)
-
-### ۳) قالب سرویس + ۱۱ stub
-
-- قالب در `services/_template/` — مهم: **build context ریشهٔ ریپو است** تا `libs/` در ایمیج باشد
-- سرویس‌ها با لایهٔ Clean Architecture و دو کانتینر `api` + `worker`:
-
-  `identity` · `profile` · `catalog` · `order` · `wallet` · `review` · `trading` · `forum` · `festival` · `media` · `notification`
-
-- هر stub الان فقط سالم است:
-  - `/health` برای Docker healthcheck
-  - `/api/v1/<service>/health` برای smoke از gateway
-  - `/api/v1/<service>/ping`
-- منطق دامنه عمداً پیاده نشده؛ جزئیات کار هر سرویس در `services/<name>/README.md` است.
-
-### ۴) زیرساخت Docker Compose
-
-| جزء | نقش |
-|---|---|
-| PostgreSQL | یک دیتابیس + یک یوزر per service (`infra/postgres/init.sql`) |
-| MongoDB | `review` / `forum` / `notification` |
-| Redis | حضور آنلاین و کش order book |
-| RabbitMQ | exchange با نام `platform.events` |
-| MinIO | ذخیرهٔ فایل/رسانه |
-| Traefik | gateway روی پورت ۸۰۰۰ با مسیر `/api/v1/<service>` و rate limit |
-| Prometheus + Grafana | متریک سرویس‌ها + داشبورد اولیه |
-| mock-psp | شبیه‌سازی درگاه بانکی روی ۸۰۲۰ (شماره کارت وارد سرویس‌های ما نمی‌شود) |
-
-دستورهای `Makefile`: `up` · `down` · `fresh` · `smoke` · `seed` · `demo` · `logs` · `test`
-
-### ۵) قراردادها و ADRها
-
-- `docs/contracts.md` فریز شده: پول، JWT، هدرها، envelope خطا، پورت‌ها، کاتالوگ رویدادها
-- ADR-01 تا ADR-06: Python/FastAPI، Database-per-Service، حذف Elasticsearch، REST داخلی به‌جای gRPC، توپولوژی RabbitMQ، mock PSP
-
-### ۶) اسکریپت‌ها و CI
-
-| فایل | کار |
-|---|---|
-| `scripts/smoke.sh` | health هر ۱۱ سرویس از پشت gateway |
-| `scripts/seed.py` | اسکلت seed (TODO برای A2/A3/B) |
-| `scripts/demo.sh` | هدر بخش‌ها برای ۳۹ داستان کاربر |
-| `scripts/scaffold.sh` | ساخت مجدد stub از روی قالب |
-| `.github/workflows/ci.yml` | build + compose + smoke |
-
-### ۷) تحویل به تیم
-
-- `docs/HANDOFF.md`: نحوهٔ اجرا، نقشهٔ ریپو، gotchaها، جدول مالک سرویس‌ها
-- README داخل هر سرویس: داستان‌های کاربر، endpointها، eventهای ورودی/خروجی، چک‌لیست TODO
-
----
-
-## معماری سطح‌بالا
-
-```
-Client → Traefik (:8000)
-           → identity / profile / catalog / order / wallet / …
-               هر سرویس: api + worker
-               → Postgres | Mongo | Redis | MinIO
-               → RabbitMQ (outbox → event → inbox)
-Wallet ↔ mock-psp (:8020)
-Prometheus ← /metrics
+```bash
+make smoke     # every service answers through the gateway
+make test      # 187 unit tests across 12 services
+make verify    # all 39 user stories + the UI contract
 ```
 
-تصمیم‌های مهم Phase 2 نسبت به سند فاز ۱:
+| Suite | What it proves | Result |
+|---|---|---|
+| `scripts/smoke.sh` | all 12 services routed and healthy | 12/12 |
+| `make test` | domain rules, in every container | **187 passed** |
+| `scripts/verify_all_stories.py` | every user story, through the gateway | **84 checks, 0 failed** |
+| `scripts/verify_ui.py` | every endpoint *and field* the client reads | **52/52** |
+| `scripts/verify_b3_integration.py` | cross-service event flow on the real platform | **26/26** |
+| `scripts/verify_b3.py` | Profile/Forum/Media/Notification/Achievements in isolation | **77/77** |
 
-- جریان کاری انتشار داخل **Catalog** ادغام می‌شود
-- فراخوانی‌های همزمان داخلی **REST** هستند (نه gRPC)
-- Elasticsearch در Compose نیست (جستجو با Postgres/Mongo)
-
----
-
-## کار باقی‌مانده (خارج از محدودهٔ A1)
-
-| نقش | کار |
-|---|---|
-| A2 | Identity + Catalog (ثبت‌نام/نقش‌ها، ماشین وضعیت انتشار) |
-| A3 | Wallet (دفتر کل، شارژ، گیفت‌کارت، تقسیم ۷۰/۳۰) |
-| B1 | Order (خرید/هدیه/استرداد) + Festival |
-| B2 | Trading (موتور تطابق ۵دقیقه‌ای + متریک مدت چرخه) |
-| B3 | Profile / Review / Forum / Media |
-| مشترک | Notification به‌عنوان consumer رویدادها؛ پر کردن `demo.sh` و `seed.py` |
+The Python suites need `pip install httpx pyjwt pika`.
 
 ---
 
-## پورت سرویس‌ها
+## What it does
 
-| سرویس | پورت |
+Thirteen services behind an API gateway, each owning its own database, integrating
+only through REST and RabbitMQ domain events.
+
+| Service | Responsibility | Store |
+|---|---|---|
+| **identity** | Registration, JWT, four roles, role requests | PostgreSQL |
+| **profile** | Name, avatar, purchased games, top-5 posts, presence | PostgreSQL + Redis |
+| **catalog** | Game metadata, publishing state machine, effective price | PostgreSQL |
+| **order** | Purchase / gift / refund sagas, entitlements | PostgreSQL |
+| **wallet** | Append-only ledger, 70/30 split, top-ups, gift cards | PostgreSQL |
+| **review** | Owner-only reviews, emoji reactions | MongoDB |
+| **trading** | Items, order book, 5-minute matching engine | PostgreSQL + Redis |
+| **forum** | Per-game boards, posts, comments, full-text search | MongoDB |
+| **festival** | Discount campaigns with developer approval | PostgreSQL |
+| **media** | Presigned upload URLs | MinIO |
+| **notification** | Pure event consumer | MongoDB |
+| **achievements** | Badges and XP — **bonus feature** | PostgreSQL |
+| **web** | Single-page client | nginx |
+
+### Worth looking at during a demo
+
+- **70/30 revenue share** — one ACID transaction in the wallet, visible in the ledger.
+- **The 5-minute matching engine** — a buy above an ask settles at the *seller's* price.
+  Trigger it on demand from the Marketplace page rather than waiting.
+- **Festivals change prices with no code path through Order.** Order asks Catalog for
+  the effective price; the discount is already in it.
+- **The profile page** renders data owned by four other services with **zero**
+  synchronous cross-service calls — everything is a local CQRS projection.
+- **Achievements** were added as a pure event consumer, with no change to any existing
+  service.
+
+---
+
+## Documentation
+
+| | |
 |---|---|
-| gateway | 8000 |
-| identity | 8001 |
-| profile | 8002 |
-| catalog | 8003 |
-| order | 8004 |
-| wallet | 8005 |
-| review | 8006 |
-| trading | 8007 |
-| forum | 8008 |
-| festival | 8009 |
-| media | 8010 |
-| notification | 8011 |
-| mock-psp | 8020 |
+| [Phase 1 Report.md](Phase%201%20Report.md) | Architecture and requirements |
+| [Phase 2 Plan.md](Phase%202%20Plan.md) | Delivery plan |
+| [docs/contracts.md](docs/contracts.md) | JWT, headers, error envelope, event catalogue |
+| [docs/B3-DELIVERY.md](docs/B3-DELIVERY.md) | Delivery report and platform findings |
+| `services/*/README.md` | Per-service endpoints and design decisions |
+
+---
+
+## Notes
+
+- **All money is an integer of minor units.** No floats anywhere.
+- **Card details never reach the platform** — top-ups go through a mock PSP that calls
+  back a webhook.
+- Events use the **Transactional Outbox** pattern; consumers deduplicate by event id,
+  so redelivery is safe.
+- One PostgreSQL and one MongoDB container host a **separate database per service** with
+  separate credentials. Nothing is shared; splitting them into separate instances is a
+  Compose change, not a code change.

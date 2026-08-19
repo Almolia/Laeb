@@ -25,12 +25,21 @@ def _envelope(code: str, message: str) -> dict:
 def register_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError):
-        return JSONResponse(exc.status_code, _envelope(exc.code, exc.message))
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=_envelope(exc.code, exc.message),
+        )
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):
-        return JSONResponse(422, _envelope("VALIDATION_ERROR", str(exc.errors())))
+        return JSONResponse(
+            status_code=422,
+            content=_envelope("VALIDATION_ERROR", str(exc.errors())),
+        )
 
     @app.exception_handler(Exception)
     async def _unhandled(_: Request, exc: Exception):
-        return JSONResponse(500, _envelope("INTERNAL_ERROR", "Internal server error"))
+        return JSONResponse(
+            status_code=500,
+            content=_envelope("INTERNAL_ERROR", "Internal server error"),
+        )

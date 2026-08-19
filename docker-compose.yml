@@ -95,9 +95,9 @@ services:
 
   mock-psp:
     build: { context: ., dockerfile: mock-psp/Dockerfile }
-    ports: ["8020:8020"]
+    ports: ["8020:8000"]
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8020/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 10s
       retries: 5
 
@@ -236,6 +236,7 @@ services:
       <<: *service-env
       SERVICE_NAME: wallet
       DATABASE_URL: postgresql+psycopg://wallet_user:${SERVICE_DB_PASSWORD:-servicepass}@postgres:5432/wallet
+      TEST_DATABASE_URL: postgresql+psycopg://wallet_user:${SERVICE_DB_PASSWORD:-servicepass}@postgres:5432/wallet_test
     ports: ["8005:8000"]
     depends_on:
       postgres: { condition: service_healthy }
@@ -392,6 +393,7 @@ services:
       <<: *service-env
       SERVICE_NAME: media
       MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9000}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-localhost:9000}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-media}
@@ -416,6 +418,7 @@ services:
       <<: *service-env
       SERVICE_NAME: media-worker
       MINIO_ENDPOINT: ${MINIO_ENDPOINT:-minio:9000}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-localhost:9000}
       MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
       MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
       MINIO_BUCKET: ${MINIO_BUCKET:-media}
@@ -453,6 +456,49 @@ services:
     depends_on:
       mongo: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
+
+
+  achievements:
+    build: { context: ., dockerfile: services/achievements/Dockerfile }
+    environment:
+      <<: *service-env
+      SERVICE_NAME: achievements
+      DATABASE_URL: postgresql+psycopg://achievements_user:${SERVICE_DB_PASSWORD:-servicepass}@postgres:5432/achievements
+    ports: ["8012:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.achievements.rule=PathPrefix(`/api/v1/achievements`)
+      - traefik.http.services.achievements.loadbalancer.server.port=8000
+      - traefik.http.routers.achievements.middlewares=ratelimit@docker
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      retries: 5
+
+  achievements-worker:
+    build: { context: ., dockerfile: services/achievements/Dockerfile }
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *service-env
+      SERVICE_NAME: achievements-worker
+      DATABASE_URL: postgresql+psycopg://achievements_user:${SERVICE_DB_PASSWORD:-servicepass}@postgres:5432/achievements
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+
+  web:
+    build: { context: ., dockerfile: web/Dockerfile }
+    ports: ["3001:80"]
+    depends_on:
+      gateway: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
+      interval: 10s
+      retries: 5
 
 volumes:
   pgdata:

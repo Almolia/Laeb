@@ -1,7 +1,9 @@
-# Phase 2 — 3-Day Implementation Plan
+# Phase 2 — 7-Day Implementation Plan (two waves)
 
 **Group 3 · Game Distribution Platform · Microservice Systems Design**
-Methodology: Disciplined Agile Delivery — run as **3 one-day iterations** with a daily stand-up, a board, and a Definition of Done.
+Methodology: Disciplined Agile Delivery — run as **daily iterations** with a stand-up, a board, and a Definition of Done.
+
+> **Per-person task guides live in [`docs/tasks/`](docs/tasks/README.md).** Each of the six people has a step-by-step document covering everything they need to do, in order, with acceptance criteria. Read your own guide plus §2, §3 and §7 of this file.
 
 ---
 
@@ -17,10 +19,10 @@ Straight from `Project Definition.pdf` (§2.2 and the preamble). These constrain
 | **"Participation of all members is mandatory and in Phase 2 will be verified from the version-control history"** | Every person needs their own real, spread-out commits. One person merging everything = lost marks |
 | "After Phase 1 grades, you must fix the issues raised against your design" | **Open item:** we need the Phase 1 feedback. Whatever the TA flagged gets fixed in the doc *and* in the code |
 | Dockerizing is **mandatory**; correct Docker Compose use required | `git clone && docker compose up` must work on a clean machine |
-| **+0.4** for Kubernetes | Stretch goal, Day 3 |
+| **+0.4** for Kubernetes | Stretch goal, Day 7 (B2) |
 | **+0.6** for the competitive-advantage feature (TA-approved) | **Open item:** which of our three Phase 1 proposals did the TA approve? |
 
-**Two things to confirm with the TA before Day 1 ends** — the Phase 1 feedback, and which bonus feature was approved.
+**Two things to confirm with the TA before Day 1 ends** (Ali, today) — the Phase 1 feedback, and which bonus feature was approved.
 
 ---
 
@@ -44,7 +46,7 @@ Protect those five. Everything else is a means of demonstrating them.
 - A Postman collection covering all 39 stories
 - A `scripts/demo.sh` that drives the full happy path end-to-end with real HTTP calls
 
-⚠️ Our Phase 1 container diagram shows a "Web / Mobile Client (SPA)". Either mark it explicitly as *out of scope for Phase 2 / consumer of the public API*, or build a single static HTML page on Day 3. **Pick one — do not leave the mismatch.**
+⚠️ Our Phase 1 container diagram shows a "Web / Mobile Client (SPA)". Either mark it explicitly as *out of scope for Phase 2 / consumer of the public API*, or build a single static HTML page on Day 7. **Pick one — do not leave the mismatch.**
 
 ---
 
@@ -54,7 +56,7 @@ These are cheap now and enormously expensive on Day 2. Write each one as a short
 
 **ADR-01 — One language, one framework, one service template.**
 Recommendation: **Python + FastAPI**. Fastest to write, ~80 MB per container (we will run ~18 containers), Pydantic gives us free request validation and OpenAPI, and Clean Architecture maps onto it without ceremony.
-*If your team is genuinely stronger in Java/TypeScript, use that instead* — but pick **one**. Six people debugging six toolchains on a 3-day clock is how this project fails. Note: Spring Boot × 11 services will likely exhaust a laptop's RAM; if you go Java, plan for it.
+*If your team is genuinely stronger in Java/TypeScript, use that instead* — but pick **one**. Six people debugging six toolchains — across two waves that barely overlap — is how this project fails. Note: Spring Boot × 11 services will likely exhaust a laptop's RAM; if you go Java, plan for it.
 
 **ADR-02 — Database-per-service, logically.**
 One Postgres container with **one database + one user per service** (no cross-service schema access, no shared tables, no cross-database joins). Same for one MongoDB container with a database per service. This satisfies the pattern exactly — nothing is shared — while saving ~5 containers of RAM. Document that scaling to separate instances is a Compose change, not a code change.
@@ -63,7 +65,7 @@ One Postgres container with **one database + one user per service** (no cross-se
 Postgres full-text search for the store, MongoDB text indexes for forum search. Both give us US-33 and store search in a few lines. ES costs ~1 GB of RAM and a day of tuning for zero extra marks. Update §3.2 and §5.2 of the Phase 1 report.
 
 **ADR-04 — REST + JSON internally, not gRPC.**
-Our Phase 1 doc specifies gRPC for `Order → Catalog` and `Order → Wallet`. Proto tooling across 11 services is not worth it in 3 days. Go REST-internal, document the reasoning (and note that the synchronous-call boundary is unchanged — only the transport). *Optional Day-3 stretch:* add gRPC for the single `Wallet.debit` call as a showcase.
+Our Phase 1 doc specifies gRPC for `Order → Catalog` and `Order → Wallet`. Proto tooling across 11 services is not worth it here. Go REST-internal, document the reasoning (and note that the synchronous-call boundary is unchanged — only the transport). *Optional Day-7 stretch:* add gRPC for the single `Wallet.debit` call as a showcase.
 
 **ADR-05 — RabbitMQ topology.**
 One topic exchange `platform.events`. Routing key = event name. One durable queue per consuming service. Transactional Outbox table in every producing service + a polling publisher in the shared kernel. Every consumer keeps a `processed_events(event_id UNIQUE)` table for idempotency.
@@ -75,7 +77,7 @@ A tiny `mock-psp` container that accepts a charge request and calls back a webho
 
 ## 3. Contracts to freeze before anyone writes business logic
 
-P1 publishes these to `docs/contracts.md` in the first two hours. Nobody waits for anybody else once these exist — you code against the contract and stub the other side.
+A1 publishes these to `docs/contracts.md` on Day 1. Nobody waits for anybody else once these exist — you code against the contract and stub the other side.
 
 **JWT (HS256, shared secret via env; Identity signs, gateway + every service validate):**
 ```json
@@ -121,176 +123,51 @@ P1 publishes these to `docs/contracts.md` in the first two hours. Nobody waits f
 
 ---
 
-## 4. The six roles
+## 4. Who does what — two waves
 
-Pairings follow **event and data adjacency**, so each person owns both sides of a contract wherever possible and cross-team chatter stays low.
+Three people are available on **Days 1–2** only. Three more join on **Day 4** and work to **Day 7**. Wave A therefore owns the foundation and the three services that everything else depends on; Wave B owns the eight remaining services, integration, and the submission.
 
-| # | Role | Owns | Critical path? |
+**Full step-by-step guides: [`docs/tasks/`](docs/tasks/README.md)** — one document per person.
+
+### Wave A — Days 1–2
+
+| Guide | Owns |
+|---|---|
+| [A1 — Platform & Foundation](docs/tasks/A1-platform-foundation.md) | Repo skeleton, service template, shared kernel, Docker Compose, Traefik, observability, stubs for all 11 services, frozen contracts, `HANDOFF.md` |
+| [A2 — Identity & Catalog](docs/tasks/A2-identity-catalog.md) | **Identity** (auth, JWT, 4 roles, role requests) + **Catalog** (publishing state machine, effective price, store search) |
+| [A3 — Wallet & Payments](docs/tasks/A3-wallet-payments.md) | **Wallet** (append-only ledger, 70/30 split, idempotency, top-up, gift cards) + mock PSP |
+
+Why these three services: Identity blocks everyone — nothing is testable without a token. Catalog and Wallet are the only two services others call **synchronously**, and they hold the deepest domain logic in the project.
+
+### Wave B — Days 4–7
+
+| Guide | Owns |
+|---|---|
+| [B1 — Order, Reviews & Release](docs/tasks/B1-order-reviews-release.md) | **Order** (purchase / gift / refund sagas, entitlements) + **Review** + the **submission package** |
+| [B2 — Marketplace & Festivals](docs/tasks/B2-marketplace-festivals.md) | **Trading** (items, grants, order book, 5-minute matching engine, settlement saga) + **Festival** + Kubernetes |
+| [B3 — Social, Profile & Media](docs/tasks/B3-social-profile-media.md) | **Profile** (presence, CQRS projections) + **Forum** + **Media** + **Notification** + bonus **Achievements** |
+
+Every Wave B service is a leaf or an event consumer, so all three can work in parallel with almost no coordination. The only synchronous cross-calls are B1 → Catalog and B1 → Wallet, both of which exist and are documented by end of Day 2.
+
+### The governing constraint
+
+**Wave A may be unreachable after Day 2.** Their real deliverable is a repository a stranger can clone, run, and extend on Day 4 without asking a question. Every hour Wave A spends on `docs/HANDOFF.md` and per-service READMEs saves Wave B two.
+
+---
+
+## 5. Seven-day schedule
+
+| Day | Who | Focus | Gate |
 |---|---|---|---|
-| **P1** | Platform & Integration Lead | Gateway, shared kernel, Compose, RabbitMQ, observability, CI, **Media**, **Notification**, docs, demo, K8s | **Yes — Day 1 AM blocks everyone** |
-| **P2** | Identity & Profile | Identity, Profile (Redis presence, CQRS projections) | **Yes — JWT blocks everyone by Day 1 noon** |
-| **P3** | Catalog & Forum | Catalog (publishing state machine, pricing, store search), Forum | Catalog blocks Order |
-| **P4** | Order & Reviews | Order (purchase/gift/refund sagas, entitlements), Review | Depends on Catalog + Wallet |
-| **P5** | Wallet & Festivals | Wallet (ledger, 70/30, top-up, gift cards, mock PSP), Festival | **Yes — Order and Trading both depend on it** |
-| **P6** | Marketplace | Trading (items, grants, order book, 5-min matcher, settlement saga) | Hardest single service; mostly self-contained |
+| **1** | A1, A2, A3 | A1 pushes the template by 12:00 (everyone is blocked until then). A2 ships Identity by 17:00. A3 builds the ledger and the 70/30 split. | **M1:** `docker compose up` green, all services healthy, Identity issues valid JWTs |
+| **2** | A1, A2, A3 | A2 completes Catalog. A3 completes top-up, gift cards, reversal, trade settlement. A1 completes gateway routing, observability, all 11 stubs, contracts, **handoff**. | **M2 (hard gate):** three services feature-complete with tests; every other service a healthy stub; `contracts.md` and `HANDOFF.md` complete; `main` green |
+| **3** | — | Buffer. Nobody required. | |
+| **4** | B1, B2, B3 | Onboard from the handoff (90 min), then start. B1: purchase saga. B2: the matching algorithm as a tested pure function. B3: Profile + presence. | Everyone has the stack running and a commit |
+| **5** | B1, B2, B3 | B1: gift (+0.2%) and refund. B2: items, grants, order book. B3: projections, Notification, Media. | **M3:** purchase saga end-to-end — Order → Catalog price → Wallet 70/30 → entitlement → event → projection |
+| **6** | B1, B2, B3 | B1: Review. B2: scheduler, Redis lock, settlement saga. B3: Forum + search + top-5 widget. **Afternoon: all three integrate together.** | **M4:** all 39 user stories demonstrable through the API |
+| **7** | B1, B2, B3 | Morning: hardening — idempotency, compensation, circuit breakers, metrics. Afternoon: B1 owns the release; B2 does Kubernetes; B3 does Achievements. | **M5:** clean clone → one command → `demo.sh` passes → docs match code → tagged |
 
----
-
-### P1 — Platform & Integration Lead
-
-The only role that is *not* a domain. Front-loaded: the entire team is blocked until the skeleton exists, so P1's Day 1 morning is the highest-leverage work in the project.
-
-**Deliverables**
-- Monorepo skeleton + **service template** with the Clean Architecture folders already laid out, a working `/health`, `/ready`, `/metrics`, `/docs`, Dockerfile, and a DB migration hook. Everyone else copies this — it is the single biggest time-saver available.
-- **Shared kernel library:** JWT validation middleware, `@requires_role(...)` decorator, correlation-ID propagation, structured JSON logger, outbox table + publisher loop, idempotency helper, event envelope, RabbitMQ connect/consume helpers with retries.
-- **API Gateway:** routing to all 11 services, TLS termination config, JWT signature validation, rate limiting, request logging. (Traefik or a thin FastAPI reverse proxy — pick whichever you can configure fastest.)
-- **`docker compose up` brings up everything:** Postgres, MongoDB, Redis, RabbitMQ, MinIO, mock-PSP, Prometheus, Grafana, gateway, 11 services — with `depends_on` + healthchecks so ordering is correct, and an init container that runs migrations and seeds.
-- **Media Service** (~150 LOC): presigned PUT/GET against MinIO. Used by Forum, Catalog, and avatars.
-- **Notification Service** (~150 LOC): pure broker consumer, writes to Mongo, exposes `GET /notifications?userId=`. Naturally P1's because P1 owns the broker helpers.
-- **Observability:** Prometheus scrape config, a Grafana dashboard, and the **matching-cycle-duration alert** required by NFR-05/NFR-10.
-- **Docs & submission:** back-port every ADR into `Phase 1 Report.md`, write the README, build `docs/traceability.md` (US → endpoint → service → test), record the demo.
-- **Bonus:** K8s manifests (Deployment + Service + HPA per service) on Day 3.
-
-*P1 must resist doing anyone else's domain work.* Their job on Days 2–3 is integration, unblocking, and the submission package.
-
----
-
-### P2 — Identity & Profile
-
-**Identity (Postgres)** — US-01…US-04
-- Register (email/username + hashed password — bcrypt/argon2, never plaintext), login → JWT, refresh.
-- Four roles: `BASE_USER`, `DEVELOPER`, `SUPPORT`, `ADMIN`. **Admin seeded at startup** (the spec says the admin account pre-exists).
-- Role-upgrade request flow: user requests DEVELOPER/SUPPORT → admin grants/revokes → new token carries new roles.
-- Publishes `user.registered`, `user.role_granted`.
-
-**Profile (Postgres + Redis)** — US-05…US-08
-- Name, avatar (URL from Media service).
-- **Presence via Redis TTL keys:** `POST /presence/heartbeat` sets `presence:{userId}` with a 60 s TTL; online = key exists. Near-real-time, no polling other services (NFR-05).
-- **Two CQRS read-model projections** — this is the pattern the whole architecture is justified on, so make it visibly correct:
-  - `purchased_games` ← `order.game_purchased`, reversed on `order.refund_issued`
-  - `top_posts` (top 5 across *all* forums by reactions + comments) ← `forum.post_stats_changed`
-- Profile page reads **only its own DB**. No synchronous fan-out. Demonstrate this in the demo.
-
-**Hard deadline: a working token issuer by Day 1, 14:00.** Everyone is blocked otherwise. Ship it, publish the contract, then move to Profile.
-
----
-
-### P3 — Catalog & Forum
-
-**Catalog (Postgres)** — US-09…US-13, US-33, US-39
-- Game metadata, media links, developer ownership.
-- **The publishing state machine** — enforce transitions in the domain layer, reject illegal ones with 409:
-  `Submitted → UnderReview → {Rejected → Submitted | PriceSuggested} → PriceProposed → Published`
-  Role-gated: only SUPPORT reviews/suggests/publishes; only the owning DEVELOPER sets the price. Keep an audit trail of transitions (NFR-07).
-- **`GET /games/{id}/effective-price`** — the single source of truth for price, with the active festival discount applied. Order calls only this. Getting this boundary right is why festivals need zero changes in Order.
-- Store browse/search/filter (Postgres FTS).
-- Consumes `festival.started` / `festival.ended`; publishes `game.published`, `game.price_changed`.
-
-**Forum (MongoDB)** — US-29…US-33
-- Per-game board (auto-created on `game.published`), posts with media (via Media presigned URLs), comments, emoji reactions.
-- Search within a game's forum via a Mongo text index.
-- Publishes `forum.post_stats_changed` on every reaction/comment — this feeds P2's top-5 widget, so agree the payload with P2 on Day 1.
-
----
-
-### P4 — Order & Reviews
-
-**Order (Postgres)** — US-15…US-18, US-36. The saga orchestrator; the most interesting service to demo.
-- **Purchase saga:** `GET effective-price` (Catalog) → `debit` with an `Idempotency-Key` (Wallet, which performs the 70/30 split in one ACID tx) → create Order + Entitlement in a local tx **with the outbox row in the same tx** → publish `order.game_purchased`.
-- **Compensation:** if entitlement creation fails, issue `credit(buyer, P)`. Implement it and **demo it deliberately** with a forced failure — examiners look for this.
-- **Gift (US-16, US-17):** total = `P` normally; `P × 1.002` when a message is attached (**0.2% surcharge — see §7, our doc currently contradicts itself on this**). Recipient gets the entitlement, sender pays.
-- **Refund (US-18):** reject if `now - purchasedAt > 12h`. Revoke entitlement, publish `order.refund_issued`, Wallet writes the reversing ledger entries (buyer P+, developer 0.7P−, platform 0.3P−).
-- Library/entitlement query endpoints.
-
-**Review (MongoDB)** — US-19…US-22
-- Like/dislike is **mandatory** *and* explanatory text is **mandatory** — enforce both in the domain layer.
-- **Ownership check reads a local projection built from `order.game_purchased`** — no synchronous call to Order. This is the loose-coupling decision from Phase 1 §3.2; implement it that way, not with an HTTP call.
-- Emoji reactions on reviews.
-
-Same owner for both, because P4 controls both the producer and the consumer of the ownership contract.
-
----
-
-### P5 — Wallet & Festivals
-
-**Wallet (Postgres)** — US-14, US-34…US-36. Strongest ACID requirements in the system; treat every endpoint as if real money moves.
-- Balances + **append-only double-entry ledger** (`INSERT` only, never `UPDATE`/`DELETE` — NFR-07). Corrections are reversing entries.
-- **Idempotent `debit` / `credit`**: `Idempotency-Key` unique constraint; a replayed key returns the original result rather than moving money twice.
-- **70/30 split in a single transaction:** buyer −P, developer +0.7P, platform +0.3P. One `BEGIN`/`COMMIT`. Unit-test the arithmetic and the rounding rule.
-- Top-up via the **mock PSP** (redirect → webhook callback → credit). Card data never touches us.
-- **Gift cards:** single-use codes, redemption atomic under concurrency (test it).
-- Consumes `trade.matched` → settles buyer→seller at the seller's price → publishes `trade.payment_settled`.
-- `GET /ledger?userId=` for the audit-trail demo.
-
-**Festival (Postgres)** — US-37, US-38, US-39
-- Create a festival, add games with a discount percent (**0–100%; 100% = free is explicitly allowed**).
-- **Developer approval required per game** before the discount goes live (US-38).
-- Scheduled start/end → publishes `festival.started` / `festival.ended` → Catalog applies the overlay. Order needs no changes at all — say this out loud in the demo, it demonstrates NFR-08.
-
----
-
-### P6 — Marketplace (Trading)
-
-One service, but the hardest one. US-23…US-28.
-
-- **Item definitions** by developer, no default price (US-23).
-- **Distribution (US-24):** grant to an arbitrary *or random* set of players, in arbitrary *or random* quantities. Both modes; expose them as explicit API parameters.
-- **Inventory:** per-user item holdings.
-- **Order book:** buy orders (any price) and sell orders (owner only, ownership verified and quantity reserved at order time).
-- **The 5-minute matching engine** — the centerpiece:
-  - Scheduler tick every 5 min, guarded by a **Redis distributed lock** so cycles cannot overlap (NFR-05: overlap = double-processed orders).
-  - Load open orders per item: buys DESC, sells ASC.
-  - Rule (a): exact equal prices → match at that price.
-  - Rule (b): buy > sell → pair by **minimum difference**, settle at the **seller's (lower) price**.
-  - Row-level locking during the cycle; publish `trade.matched` per match.
-  - **Emit a cycle-duration metric** and alert if it approaches 5 minutes.
-- **Settlement saga (US-28, atomicity):** `trade.matched` → Wallet moves funds → `trade.payment_settled` → transfer item ownership. On failure, compensate and reopen the orders. Nothing is lost, ever — build a test that proves it.
-- Unit-test the matcher against a fixed order book. It is the easiest thing in the project to get subtly wrong and the easiest to demonstrate convincingly when right.
-
----
-
-## 5. Three-day schedule
-
-### Day 0 — pre-flight (2–3 hours, whole team, tonight if possible)
-
-Do not spend Day 1 morning on this.
-
-1. Agree ADR-01…ADR-06 (§2). 20 minutes, then stop debating.
-2. P1 pushes the skeleton: repo layout, service template, shared kernel stub, Compose with **infrastructure only** (Postgres, Mongo, Redis, RabbitMQ, MinIO), Makefile.
-3. P1 publishes `docs/contracts.md` (§3). Everyone reviews it in the same sitting.
-4. Create a board with one issue per user story, labelled by owner. This is your DAD evidence — screenshot it at the end of each day.
-5. **Everyone clones and gets `docker compose up` green on their own machine.** Environment problems discovered on Day 2 are fatal.
-
-### Day 1 — skeletons and vertical slices
-
-| | |
-|---|---|
-| **AM** | P1: gateway routing + Compose with all 11 (stub) services green. **P2: Identity shipped by 14:00 — hard deadline.** P3–P6: scaffold from the template, write DB schema + migrations, define domain entities, stub every endpoint as 501, get into Compose with a green healthcheck. |
-| **PM** | Core logic of each primary service against its **own DB only** — no cross-service calls yet. Catalog: full state machine. Wallet: ledger + idempotent debit/credit + 70/30. Order: order + entitlement with a stubbed wallet. Trading: items, grants, order book. Profile: CRUD + presence. Forum: posts + comments. |
-| **Stand-up** | 15 min, end of day. Anything red gets reassigned tonight, not tomorrow. |
-
-**🏁 Milestone M1:** `docker compose up` starts all services · gateway routes to all · all `/health` green · Identity issues valid JWTs · every service validates JWT and enforces RBAC.
-
-### Day 2 — integration day (the one that decides the grade)
-
-| | |
-|---|---|
-| **AM** | Turn on the broker. Outbox publishers + idempotent consumers live. **Purchase saga end-to-end**: Order → Catalog price → Wallet debit + 70/30 → entitlement → `order.game_purchased` → Profile projection + Notification. Trading's first real matching cycle with settlement. |
-| **PM** | Everything else through the broker: gift (+0.2%), refund (12h + reversal), reviews with projection-based ownership, forum stats → top-5 widget, festival → discount → effective price, media presigned uploads used by Forum and Catalog. P1 starts `scripts/seed.py` + `demo.sh`. |
-| **Stand-up** | Walk the demo script together. Every gap is a Day 3 AM task. |
-
-**🏁 Milestone M2:** every user story **US-01 … US-39** demonstrable through the API. If a story cannot be demoed by end of Day 2, escalate it now — Day 3 is not spare capacity.
-
-### Day 3 — hardening, NFRs, submission
-
-| | |
-|---|---|
-| **AM** | The NFRs *are* graded. Idempotency replay tests · saga compensation tests (forced failures) · circuit breakers + timeouts on every sync call (NFR-02) · gateway rate limiting · correlation IDs end-to-end · Prometheus dashboards + the matching-cycle alert · seed data that makes the demo tell a story. |
-| **PM** | **Submission package.** Back-port every ADR into `Phase 1 Report.md` · README with architecture + run instructions · `docs/traceability.md` (US → endpoint → service → test) · K8s manifests (bonus) · **clean clone on a second machine, `docker compose up`, run `demo.sh`** · record the demo · tag the release. |
-
-**🏁 Milestone M3:** fresh clone → one command → demo passes → docs match code.
-
----
+If Wave B joins on Day 5 rather than Day 4, compress Days 4 and 5 into one and cut from each person's cut list (at the end of every task guide), not from the critical path.
 
 ## 6. Definition of Done (per service — no exceptions)
 
@@ -327,7 +204,7 @@ Add a short changelog section listing each change and its reason. That is exactl
 
 1. **Everyone commits under their own identity, every day.** The definition says participation is verified from version-control history. Six contributors with commits spread across all three days. No "final merge by one person."
 2. **Branch per person** (`feat/wallet`, `feat/trading`, …), PR into `main`, one teammate reviews. PRs are also your DAD evidence.
-3. **Small, frequent, conventional commits** (`feat(wallet): 70/30 split in single tx`). A single 5,000-line commit on Day 3 looks exactly like what it looks like.
+3. **Small, frequent, conventional commits** (`feat(wallet): 70/30 split in single tx`). A single 5,000-line commit on your last day looks exactly like what it looks like.
 4. **Never break `main`.** If `docker compose up` is red on `main`, that is the whole team's top priority.
 5. **Daily stand-up, 15 minutes.** Blockers only. Record the notes — they go in the report as methodology evidence.
 6. **Contracts change only by announcement.** Change `docs/contracts.md` first, tell the affected owner, then code.
@@ -336,7 +213,7 @@ Add a short changelog section listing each change and its reason. That is exactl
 
 ## 9. Bonus points (+1.0)
 
-- **+0.4 Kubernetes** — one Deployment + Service per microservice, ConfigMaps/Secrets for env, one HPA (Catalog or Order, justified by NFR-01: "scale the store independently during festivals"). Day 3 PM. Only start once M3 is safe.
+- **+0.4 Kubernetes** — one Deployment + Service per microservice, ConfigMaps/Secrets for env, one HPA (Catalog or Order, justified by NFR-01: "scale the store independently during festivals"). Day 7 PM, owned by B2. Only start once M4 is safe.
 - **+0.6 Competitive-advantage feature** — must be the TA-approved one. If the choice is still open, **§6.3 Achievements** is the cheapest by a wide margin: a pure event consumer + Postgres, zero changes to existing services, and it *demonstrates* NFR-08 (a new service plugs into the event stream and touches nothing else). §6.2 MarketAnalytics is the natural second choice and pairs with P6's `trade.matched` stream.
 
 ---
@@ -345,12 +222,14 @@ Add a short changelog section listing each change and its reason. That is exactl
 
 | Risk | Mitigation |
 |---|---|
-| Day 1 skeleton slips → six people idle | Do Day 0 tonight. P1 starts before anyone else. |
-| Identity late → nothing testable | Hard 14:00 Day 1 deadline; ship auth first, Profile second |
-| RAM exhaustion (~18 containers) | ADR-02 + ADR-03; set container memory limits; test on the weakest laptop early |
-| Integration all lands on Day 2 | Contract-first + stubs from Day 1: nobody blocks on anyone |
-| Matching engine overruns the 5-min window | Redis lock from the start; metric on cycle duration from the start |
-| Docs drift from code | P1 writes ADRs *as decisions are made*, not on Day 3 |
+| **A1's template slips past Day 1 noon → A2 and A3 idle** | A1 does nothing else first. A2/A3 write pure domain code + tests meanwhile — no framework needed |
+| **Wave A leaves an undocumented repo → Wave B loses a day** | `HANDOFF.md` + per-service READMEs are a Day-2 gate, not a nice-to-have. This is the single biggest risk in the plan |
+| Identity late → nothing testable | Hard 17:00 Day 1 deadline; ship auth first, Catalog second |
+| Wave B blocked by a Wave A bug they can't ask about | A2/A3 write "For B1" / "For B2" integration sections with worked curl examples |
+| RAM exhaustion (~18 containers) | ADR-02 + ADR-03; set container memory limits; test on the weakest laptop on Day 1 |
+| Matching engine overruns the 5-min window | Redis lock from the start; cycle-duration metric from the start |
+| Wave B joins Day 5 not Day 4 | Compress B's Days 4–5; cut from each guide's cut list, never from the critical path |
+| Docs drift from code | A1 writes ADRs *as decisions are made*; B1 back-ports them on Day 7 |
 
 **If we fall behind, cut in this order** — and record each cut in the report:
 1. Kubernetes manifests
@@ -366,7 +245,10 @@ Add a short changelog section listing each change and its reason. That is exactl
 
 ## 11. Do this in the next 90 minutes
 
-1. **Ali** → ask the TA for the Phase 1 feedback and confirm the approved bonus feature.
-2. **Whole team** → 20-minute call: assign P1–P6, agree ADR-01…ADR-06.
-3. **P1** → push the skeleton + `docs/contracts.md`.
-4. **Everyone** → clone, `docker compose up`, and **make your first commit today**. The clock on the version-control history starts now.
+1. **Ali** → ask the TA for two things: the **Phase 1 grading feedback** (fixing it is mandatory) and **which bonus feature was approved**.
+2. **Whole team** → 20-minute call. Assign A1/A2/A3 and B1/B2/B3, confirm ADR-01…ADR-06, everyone reads their guide in [`docs/tasks/`](docs/tasks/README.md).
+3. **A1** → start immediately. The shared kernel and service template must be pushed by **12:00 on Day 1**.
+4. **A2 and A3** → do not wait for A1. Write your domain layer and its unit tests now — pure Python, no framework, no database. Section 1 of each of your guides is exactly this.
+5. **Everyone in Wave A** → **make your first commit today.** Participation is graded from git history and the repo currently has one commit by one author.
+
+**Wave B:** your guides are already written. Read them before Day 4 so you arrive knowing what you own — an hour of reading now buys you half a day.
