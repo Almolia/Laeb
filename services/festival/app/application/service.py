@@ -184,6 +184,27 @@ def decide_entry(
         raise AppError("ENTRY_ALREADY_DECIDED", "Festival entry has already been decided", 409)
     entry.status = "APPROVED" if approve else "REJECTED"
     entry.decided_at = datetime.now(timezone.utc)
+
+    # A developer may approve after the festival has already started -- either they
+    # were slow, or the scheduler activated it the moment its start time passed.
+    # activate_festival() returns early for an ACTIVE festival, so without this the
+    # discount would never reach the catalog and US-38 approval would silently do
+    # nothing. Catalog upserts discounts per game, so announcing this single entry
+    # adds it without disturbing the rest of the festival.
+    festival = _load_festival(db, festival_id)
+    if approve and festival.status == "ACTIVE":
+        enqueue(
+            db,
+            "festival.started",
+            started_payload(
+                festival_id=festival.id,
+                starts_at=festival.starts_at,
+                ends_at=festival.ends_at,
+                approved_entries=[(entry.game_id, entry.discount_percent)],
+            ),
+            producer="festival",
+        )
+
     db.commit()
     return _entry_dict(entry)
 
