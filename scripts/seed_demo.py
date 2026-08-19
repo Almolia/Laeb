@@ -53,14 +53,56 @@ def login(name, pw=PW):
     return r.json()["accessToken"]
 
 
+# Real photographs, fetched from Unsplash at seed time and uploaded into the
+# platform's own object storage through the Media service — so the covers are
+# genuinely stored by Laeb, not hot-linked.
+UNSPLASH = "https://images.unsplash.com/{}?auto=format&fit=crop&w=1200&q=80"
+
 GAMES = [
-    ("Nebula Drift", "A weightless racer through collapsing star systems.", "racing", 350000),
-    ("Deep Salvage", "Strip derelict freighters before the reactor blows.", "action", 450000),
-    ("Tessellate", "A quiet puzzle game about folding impossible shapes.", "puzzle", 180000),
-    ("Iron Meridian", "Command a convoy across a fractured continent.", "strategy", 520000),
-    ("Paper Lanterns", "A short story game about a festival that never ends.", "narrative", 120000),
-    ("Voidsmith", "Forge weapons from the debris of dead ships.", "rpg", 480000),
+    ("Nebula Drift", "A weightless racer through collapsing star systems.",
+     "racing", 350000, "photo-1462331940025-496dfbfc7564"),
+    ("Deep Salvage", "Strip derelict freighters before the reactor blows.",
+     "action", 450000, "photo-1446776877081-d282a0f896e2"),
+    ("Tessellate", "A quiet puzzle game about folding impossible shapes.",
+     "puzzle", 180000, "photo-1509228627152-72ae9ae6848d"),
+    ("Iron Meridian", "Command a convoy across a fractured continent.",
+     "strategy", 520000, "photo-1524661135-423995f22d0b"),
+    ("Paper Lanterns", "A short story game about a festival that never ends.",
+     "narrative", 120000, "photo-1528183429752-a97d0bf99b5a"),
+    ("Voidsmith", "Forge weapons from the debris of dead ships.",
+     "rpg", 480000, "photo-1504328345606-18bbc8c9d7d1"),
 ]
+
+PENDING_GAME = ("Hollow Signal", "An unfinished transmission from a dead colony.",
+                "horror", "photo-1509248961158-e54f6934749c")
+
+
+def upload_cover(token: str, photo_id: str, label: str) -> str | None:
+    """Download a real photo and push it into MinIO via a presigned URL.
+
+    Returns the platform-relative media URL, which the web client resolves through
+    its own origin — no hot-linking and no absolute host baked into the data.
+    """
+    try:
+        img = httpx.get(UNSPLASH.format(photo_id), timeout=30, follow_redirects=True)
+        img.raise_for_status()
+    except Exception as exc:
+        say(f"could not fetch cover for {label} ({type(exc).__name__}) — continuing without art")
+        return None
+    try:
+        slot = http.post(f"{BASE}/media/upload-url", headers=auth(token),
+                         json={"filename": f"{label.lower().replace(' ', '-')}.jpg",
+                               "contentType": "image/jpeg"})
+        slot.raise_for_status()
+        slot = slot.json()
+        put = httpx.put(slot["uploadUrl"], content=img.content,
+                        headers={"Content-Type": "image/jpeg"}, timeout=60)
+        put.raise_for_status()
+        return slot["publicUrl"]
+    except Exception as exc:
+        say(f"could not store cover for {label} ({type(exc).__name__}) — continuing without art")
+        return None
+
 
 POSTS = [
     ("Surviving the first hour", "Salvage the derelict freighter before the nebula jump. The reactor timer is generous on normal difficulty."),
@@ -74,6 +116,10 @@ COMMENTS = ["This worked, thanks!", "Great write-up.", "I had the same problem."
             "Nice find.", "Adding this to my notes.", "Confirmed on my end too."]
 
 EMOJI = ["👍", "🔥", "😂", "😮"]
+
+SCREENSHOTS = ["photo-1462331940025-496dfbfc7564", "photo-1541873676-a18131494184",
+               "photo-1552519507-da3b142c6e3d", "photo-1519501025264-65ba15a82390",
+               "photo-1533327325824-76bc4e62d560", "photo-1529699211952-734e80c4d42b"]
 
 
 def main() -> int:
@@ -101,25 +147,29 @@ def main() -> int:
         players.append((n, uid, tok))
     say(f"{len(players)} players, each funded with 50,000.00")
 
-    print("\n2. Publishing games (full review workflow)")
+    print("\n2. Publishing games (full review workflow, with real cover art)")
     published = []
-    for title, desc, genre, price in GAMES:
+    for title, desc, genre, price, photo in GAMES:
+        cover = upload_cover(dev, photo, title)
         gid = http.post(f"{BASE}/catalog/games", headers=auth(dev), json={
-            "title": f"{title}", "description": desc, "genre": genre}).json()["gameId"]
+            "title": title, "description": desc, "genre": genre,
+            "mediaUrls": [cover] if cover else []}).json()["gameId"]
         http.post(f"{BASE}/catalog/games/{gid}/review/start", headers=auth(admin))
         http.post(f"{BASE}/catalog/games/{gid}/review/approve", headers=auth(admin),
                   json={"suggestedPriceMinor": price + 50000, "note": "Looks good."})
         http.post(f"{BASE}/catalog/games/{gid}/price", headers=auth(dev), json={"priceMinor": price})
         http.post(f"{BASE}/catalog/games/{gid}/publish", headers=auth(admin))
         published.append((gid, title, price))
-        say(f"{title} — {price/100:,.2f}")
+        say(f"{title} — {price/100:,.2f}{' with cover art' if cover else ''}")
 
     # One left mid-review so the Support queue is not empty during the demo.
+    ptitle, pdesc, pgenre, pphoto = PENDING_GAME
+    pcover = upload_cover(dev, pphoto, ptitle)
     pending = http.post(f"{BASE}/catalog/games", headers=auth(dev), json={
-        "title": "Hollow Signal", "description": "An unfinished transmission from a dead colony.",
-        "genre": "horror"}).json()["gameId"]
+        "title": ptitle, "description": pdesc, "genre": pgenre,
+        "mediaUrls": [pcover] if pcover else []}).json()["gameId"]
     http.post(f"{BASE}/catalog/games/{pending}/review/start", headers=auth(admin))
-    say("Hollow Signal — left UnderReview for the Support queue")
+    say(f"{ptitle} — left UnderReview for the Support queue")
 
     print("\n3. Purchases, gifts and reviews")
     time.sleep(2)
@@ -164,8 +214,11 @@ def main() -> int:
     for gid, title, _ in published[:3]:
         for ptitle, pbody in random.sample(POSTS, k=3):
             author = random.choice(players)
+            shot = upload_cover(author[2], random.choice(SCREENSHOTS), "screenshot") \
+                if random.random() < 0.5 else None
             r = http.post(f"{BASE}/forum/boards/{gid}/posts", headers=auth(author[2]),
-                          json={"title": ptitle, "body": pbody, "mediaUrls": []})
+                          json={"title": ptitle, "body": pbody,
+                                "mediaUrls": [shot] if shot else []})
             if r.status_code != 201:
                 continue
             pid = r.json()["postId"]
