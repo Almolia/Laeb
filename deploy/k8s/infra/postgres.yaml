@@ -19,6 +19,8 @@ data:
     CREATE DATABASE trading OWNER trading_user;
     CREATE USER festival_user WITH PASSWORD 'servicepass';
     CREATE DATABASE festival OWNER festival_user;
+    CREATE USER achievements_user WITH PASSWORD 'servicepass';
+    CREATE DATABASE achievements OWNER achievements_user;
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim

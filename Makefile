@@ -47,6 +47,9 @@ reset:           ## Demo-day command: wipe, rebuild and seed in one go
 traffic: tools   ## Generate live traffic for the monitoring demo — make traffic ARGS="--errors"
 	$(PY) scripts/demo_traffic.py $(ARGS)
 
+k8s-validate: tools  ## Check the Kubernetes manifests are internally consistent
+	$(PY) scripts/validate_k8s.py
+
 smoke:           ## Check every service answers through the gateway
 	bash scripts/smoke.sh
 
