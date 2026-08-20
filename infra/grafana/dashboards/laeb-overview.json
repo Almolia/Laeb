@@ -1,78 +1,166 @@
 {
-  "annotations": { "list": [] },
-  "editable": true,
-  "fiscalYearStartMonth": 0,
-  "graphTooltip": 0,
-  "id": null,
-  "links": [],
+  "uid": "laeb-overview",
+  "title": "Laeb Platform Overview",
+  "tags": ["laeb"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "time": { "from": "now-15m", "to": "now" },
   "panels": [
     {
+      "type": "stat",
+      "title": "Services up",
+      "description": "Every scrape target. Stop a container and this drops immediately.",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
-      "id": 1,
+      "targets": [{ "expr": "sum(up)", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "orange", "value": 12 },
+              { "color": "green", "value": 13 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "background", "graphMode": "none", "textMode": "value" }
+    },
+    {
+      "type": "stat",
+      "title": "Requests / sec",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(http_requests_total[1m]))", "refId": "A" }],
+      "fieldConfig": { "defaults": { "decimals": 2, "unit": "reqps" }, "overrides": [] },
+      "options": { "colorMode": "value", "graphMode": "area", "textMode": "value" }
+    },
+    {
+      "type": "stat",
+      "title": "Errors / sec (4xx + 5xx)",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(rate(http_requests_total{status=~\"4..|5..\"}[1m]))", "refId": "A" }],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 0.05 },
+              { "color": "red", "value": 0.5 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": { "colorMode": "value", "graphMode": "area", "textMode": "value" }
+    },
+    {
+      "type": "stat",
+      "title": "Matching cycles run",
+      "description": "US-27. Counts every completed marketplace matching cycle, in both the api and worker processes.",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{ "expr": "sum(trading_match_cycle_duration_seconds_count)", "refId": "A" }],
+      "options": { "colorMode": "value", "graphMode": "area", "textMode": "value" }
+    },
+
+    {
+      "type": "timeseries",
       "title": "Request rate by service",
-      "type": "timeseries",
-      "targets": [
-        {
-          "expr": "sum by (job) (rate(http_requests_total[1m]))",
-          "legendFormat": "{{job}}",
-          "refId": "A"
-        }
-      ]
+      "description": "Grouped by instance, not job — every service shares job=\"services\", so grouping by job collapses all twelve into one line.",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "sum by (instance) (rate(http_requests_total[1m]))",
+        "legendFormat": "{{instance}}",
+        "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "reqps", "custom": { "fillOpacity": 8 } }, "overrides": [] }
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
-      "id": 2,
-      "title": "p95 latency",
       "type": "timeseries",
-      "targets": [
-        {
-          "expr": "histogram_quantile(0.95, sum by (le, job) (rate(http_request_duration_seconds_bucket[5m])))",
-          "legendFormat": "{{job}}",
-          "refId": "A"
-        }
-      ]
+      "title": "p95 latency by service",
+      "description": "NFR-05 targets p95 < 300 ms for store browsing.",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "histogram_quantile(0.95, sum by (le, instance) (rate(http_request_duration_seconds_bucket[5m])))",
+        "legendFormat": "{{instance}}",
+        "refId": "A"
+      }],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "fillOpacity": 0 },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "red", "value": 0.3 }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+
+    {
+      "type": "timeseries",
+      "title": "Errors by service and status",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "sum by (instance, status) (rate(http_requests_total{status=~\"4..|5..\"}[1m]))",
+        "legendFormat": "{{instance}} {{status}}",
+        "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "custom": { "fillOpacity": 12 } }, "overrides": [] }
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
-      "id": 3,
-      "title": "Error rate",
       "type": "timeseries",
-      "targets": [
-        {
-          "expr": "sum by (job) (rate(http_requests_total{status=~\"5..\"}[1m]))",
-          "legendFormat": "{{job}}",
-          "refId": "A"
-        }
-      ]
+      "title": "Marketplace matching cycle — average duration",
+      "description": "NFR-05: the cycle must finish well inside its 5-minute window, or cycles would overlap and process orders twice.",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 13 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "sum(rate(trading_match_cycle_duration_seconds_sum[5m])) / clamp_min(sum(rate(trading_match_cycle_duration_seconds_count[5m])), 0.0001)",
+        "legendFormat": "avg cycle duration",
+        "refId": "A"
+      }],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "fillOpacity": 10 },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 60 },
+              { "color": "red", "value": 240 }
+            ]
+          }
+        },
+        "overrides": []
+      }
     },
+
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "B2 emits trading_match_cycle_duration_seconds. Alert when > 240 (NFR-05).",
-      "fieldConfig": { "defaults": {}, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
-      "id": 4,
-      "title": "Trading match cycle duration",
       "type": "timeseries",
-      "targets": [
-        {
-          "expr": "trading_match_cycle_duration_seconds",
-          "legendFormat": "cycle seconds",
-          "refId": "A"
-        }
-      ]
+      "title": "Memory per service",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 22 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [{
+        "expr": "process_resident_memory_bytes",
+        "legendFormat": "{{instance}}",
+        "refId": "A"
+      }],
+      "fieldConfig": { "defaults": { "unit": "bytes", "custom": { "fillOpacity": 0 } }, "overrides": [] }
     }
-  ],
-  "schemaVersion": 39,
-  "tags": ["laeb"],
-  "templating": { "list": [] },
-  "time": { "from": "now-15m", "to": "now" },
-  "title": "Laeb Platform Overview",
-  "uid": "laeb-overview",
-  "version": 1
+  ]
 }

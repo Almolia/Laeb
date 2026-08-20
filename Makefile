@@ -44,6 +44,9 @@ reset:           ## Demo-day command: wipe, rebuild and seed in one go
 	@sleep 15
 	$(MAKE) seed
 
+traffic: tools   ## Generate live traffic for the monitoring demo — make traffic ARGS="--errors"
+	$(PY) scripts/demo_traffic.py $(ARGS)
+
 smoke:           ## Check every service answers through the gateway
 	bash scripts/smoke.sh
 
