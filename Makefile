@@ -37,6 +37,13 @@ logs:            ## Tail logs — make logs S=order
 seed: tools      ## Populate a realistic demo dataset
 	$(PY) scripts/seed_demo.py
 
+reset:           ## Demo-day command: wipe, rebuild and seed in one go
+	$(MAKE) fresh
+	@echo "→ waiting for services to become healthy"
+	@until [ "$$(docker compose ps --format '{{.Health}}' | grep -c starting)" = "0" ]; do sleep 5; done
+	@sleep 15
+	$(MAKE) seed
+
 smoke:           ## Check every service answers through the gateway
 	bash scripts/smoke.sh
 

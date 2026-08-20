@@ -21,10 +21,22 @@ deliberately rather than by luck:
 
 ```bash
 cd Laeb
-make fresh          # clean build, ~3–5 min the first time
-make seed           # demo data with real cover art — WRITE DOWN the printed accounts
+make reset          # wipe, rebuild and seed in one command (~4 min)
 make smoke          # 12/12, prove it is alive
 ```
+
+`make reset` ends by printing **which account to sign in as and what to click on each
+page** — the account names carry a random suffix, so read that block rather than
+memorising names.
+
+> ⚠️ **Sign in as a player, not `admin`.** The admin owns no games, has no badges and
+> no notifications, so its Library, Profile and Badges pages are empty. The seed prints
+> the player with the richest data — use that one for the walkthrough, and switch to
+> `admin` only for the Support and Admin panels.
+
+> ⚠️ **Run `make verify` BEFORE `make reset`, never after.** The acceptance suite
+> creates real games through the API (`Gift Game …`, `Festival Game …`), which then sit
+> in the store looking like clutter. Verify first, then reset for a clean store.
 
 `make seed` builds its own `.venv` the first time it runs, so there is nothing to
 install on a fresh machine. Do this **the day before**, not ten minutes before.

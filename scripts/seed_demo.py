@@ -293,16 +293,58 @@ def main() -> int:
     for c in codes:
         say(f"gift card {c}")
 
-    time.sleep(3)
-    print("\n" + "=" * 62)
-    print("Demo data ready. Open http://localhost:3001\n")
-    print("  Administrator   admin / admin123")
-    print(f"  Developer       nova_studio_{SFX} / {PW}")
-    print(f"  Support         support_{SFX} / {PW}")
-    print(f"  Players         ava_{SFX}, kai_{SFX}, mira_{SFX}, juno_{SFX}, rex_{SFX} / {PW}")
+    time.sleep(4)
+
+    # ---------------------------------------------------------------- where to look
+    # Account names carry a random suffix, and which player ended up with the most
+    # activity is random too, so print the actual click-path rather than a guess.
+    richest, best_game = None, None
+    try:
+        for name, uid, tok in players:
+            p = http.get(f"{BASE}/profile/profiles/{uid}").json()
+            ach = p.get("achievements", {})
+            score = (len(p["purchasedGames"]) * 2 + len(p["topPosts"]) * 2
+                     + ach.get("unlockedCount", 0))
+            if richest is None or score > richest[0]:
+                richest = (score, f"{name}_{SFX}", len(p["purchasedGames"]),
+                           len(p["topPosts"]), ach.get("unlockedCount", 0))
+        scored = []
+        for gid, title, _ in published:
+            rv = http.get(f"{BASE}/review/games/{gid}/reviews/summary").json()["total"]
+            po = http.get(f"{BASE}/forum/boards/{gid}").json().get("postCount", 0)
+            scored.append((rv + po, title, rv, po))
+        best_game = max(scored)
+    except Exception:
+        pass
+
+    print("\n" + "=" * 66)
+    print("  Demo data ready —  http://localhost:3001")
+    print("=" * 66)
+    print("\n  ACCOUNTS")
+    print(f"    Administrator   admin / admin123          (roles, festivals, gift cards)")
+    print(f"    Developer       nova_studio_{SFX} / {PW}   (submit games, define items)")
+    print(f"    Support         support_{SFX} / {PW}      (review queue)")
+    print(f"    Players         ava_{SFX}, kai_{SFX}, mira_{SFX}, juno_{SFX}, rex_{SFX} / {PW}")
+
+    if richest:
+        _, who, g, tp, badges = richest
+        print("\n  ► SIGN IN AS A PLAYER, NOT admin — admin owns nothing, so its pages look empty.")
+        print(f"\n    Best account to demo:  {who}  ({g} games, {tp} top posts, {badges} badges)")
+        print(f"      Store      6 games, all with real cover art, 3 discounted by the festival")
+        print(f"      Library    {g} owned games, each with a Refund button inside the 12h window")
+        print(f"      Profile    purchased games + top-5 posts + badges, all from projections")
+        print(f"      Wallet     balance and the append-only ledger, incl. the 70/30 rows")
+        print(f"      Market     3 item types in the inventory, order book and settled trades")
+        print(f"      Badges     unlocked and locked, with progress bars")
+        print(f"      Bell       notifications, including the gift message")
+    if best_game:
+        _, title, rv, po = best_game
+        print(f"\n    Best game to open:     {title}  ({rv} reviews, {po} forum posts)")
+
     if codes:
-        print(f"\n  Unused gift card codes: {', '.join(codes)}")
-    print()
+        print(f"\n  GIFT CARDS (single use)   {'  '.join(codes)}")
+    print("\n  Support queue has one game (Hollow Signal) waiting to be reviewed.")
+    print("  Festival 'Autumn Salvage Sale' is live — look for struck-through prices.\n")
     return 0
 
 
