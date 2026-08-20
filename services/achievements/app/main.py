@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from shared_kernel.app import create_app
-from shared_kernel.db import Base, engine
+from shared_kernel.db import init_schema
 from shared_kernel.logging import correlation_id
 
 from app.adapters.routes import router as achievements_router
@@ -55,5 +55,5 @@ async def _domain_error_handler(_: Request, exc: DomainError):
 
 @app.on_event("startup")
 def on_startup() -> None:
-    Base.metadata.create_all(bind=engine())
+    init_schema()
     log.info("achievements service ready")

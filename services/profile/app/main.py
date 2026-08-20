@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 from shared_kernel.app import create_app
-from shared_kernel.db import Base, engine
+from shared_kernel.db import Base, init_schema
 from shared_kernel.health import register_readiness_check
 from shared_kernel.logging import correlation_id
 
@@ -61,6 +61,6 @@ async def _domain_error_handler(_: Request, exc: DomainError):
 
 @app.on_event("startup")
 def on_startup() -> None:
-    Base.metadata.create_all(bind=engine())
+    init_schema()
     register_readiness_check(presence.ping)
     log.info("profile service ready")

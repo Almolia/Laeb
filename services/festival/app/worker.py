@@ -7,7 +7,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from app.application.service import run_schedule_tick
 from app.infrastructure import models  # noqa: F401
 from shared_kernel.config import settings
-from shared_kernel.db import Base, engine
+from shared_kernel.db import init_schema
 from shared_kernel.logging import setup_logging
 from shared_kernel.outbox import OutboxMessage, run_publisher  # noqa: F401
 
@@ -29,7 +29,7 @@ def build_scheduler() -> BackgroundScheduler:
 
 
 if __name__ == "__main__":
-    Base.metadata.create_all(bind=engine())
+    init_schema()
     scheduler = build_scheduler()
     scheduler.start()
     log.info("festival worker started; lifecycle check every minute")

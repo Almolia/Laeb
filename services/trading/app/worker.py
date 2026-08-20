@@ -10,7 +10,7 @@ from app.application.matching_cycle import run_cycle_with_lock
 from app.application.settlement import handle_payment_settled
 from app.infrastructure import models  # noqa: F401
 from shared_kernel.config import settings
-from shared_kernel.db import Base, engine
+from shared_kernel.db import init_schema
 from shared_kernel.events import consume
 from shared_kernel.logging import setup_logging
 from shared_kernel.outbox import OutboxMessage, run_publisher  # noqa: F401
@@ -41,7 +41,7 @@ def _consume_loop() -> None:
 
 
 if __name__ == "__main__":
-    Base.metadata.create_all(bind=engine())
+    init_schema()
     start_http_server(9107)
     scheduler = build_scheduler()
     scheduler.start()

@@ -72,8 +72,9 @@ PostgreSQL `profile` + Redis (presence).
 | `game_titles` | **projection** | worker only |
 | `processed_events` | inbox dedup | worker only |
 
-Tables are created by `Base.metadata.create_all()` on startup, matching the pattern
-used by identity/catalog/order on `main`.
+Tables are created by `shared_kernel.db.init_schema()` on startup — the same call in
+every service, so the api and worker containers starting together cannot lose a
+`CREATE TABLE` race against each other.
 
 ## Events
 

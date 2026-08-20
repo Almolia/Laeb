@@ -5,7 +5,7 @@ from fastapi import APIRouter
 from app.adapters.routes import router as festival_router
 from app.infrastructure import models  # noqa: F401
 from shared_kernel.app import create_app
-from shared_kernel.db import Base, engine
+from shared_kernel.db import init_schema
 from shared_kernel.outbox import OutboxMessage  # noqa: F401
 
 log = logging.getLogger(__name__)
@@ -31,5 +31,5 @@ app.include_router(ops)
 
 @app.on_event("startup")
 def on_startup() -> None:
-    Base.metadata.create_all(bind=engine())
+    init_schema()
     log.info("festival schema ready")
