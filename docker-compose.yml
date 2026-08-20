@@ -317,6 +317,9 @@ services:
   trading-worker:
     build: { context: ., dockerfile: services/trading/Dockerfile }
     command: ["python", "-m", "app.worker"]
+    # Metrics port: the matching cycle runs here, not in the api container.
+    expose: ["9107"]
+    ports: ["9107:9107"]
     environment:
       <<: *service-env
       SERVICE_NAME: trading-worker

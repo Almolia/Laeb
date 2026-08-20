@@ -2,6 +2,7 @@ global:
   scrape_interval: 15s
 
 scrape_configs:
+  # The api containers: HTTP rate, latency and error counts per service.
   - job_name: services
     static_configs:
       - targets:
@@ -16,3 +17,14 @@ scrape_configs:
           - festival:8000
           - media:8000
           - notification:8000
+          - achievements:8000
+
+  # The worker containers expose their own metrics on a separate port, because they
+  # serve no HTTP API. This is where the numbers that actually matter live: the
+  # marketplace matching cycle runs in trading-worker, so scraping only the api
+  # container reported trading_match_cycle_duration_seconds as permanently zero --
+  # a metric that looks like data but never moves (NFR-05).
+  - job_name: workers
+    static_configs:
+      - targets:
+          - trading-worker:9107
