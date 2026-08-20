@@ -26,6 +26,9 @@ make seed           # demo data with real cover art — WRITE DOWN the printed a
 make smoke          # 12/12, prove it is alive
 ```
 
+`make seed` builds its own `.venv` the first time it runs, so there is nothing to
+install on a fresh machine. Do this **the day before**, not ten minutes before.
+
 Open these tabs **in this order** so you never fumble:
 
 1. `http://localhost:3001` — the app (main window)
@@ -609,8 +612,8 @@ Each person, before the session:
 **If something breaks live:**
 
 1. Do not debug in front of them. Say what should happen and move on.
-2. Fall back to `python3 scripts/verify_all_stories.py` — it proves the same flows
-   from the terminal in about a minute.
+2. Fall back to `make verify` — it proves the same flows from the terminal in about
+   a minute.
 3. `make fresh && make seed` is your reset, but it costs minutes. Only if you must.
 
 **Have `make seed`'s printed accounts written down.** Fumbling for a password in front

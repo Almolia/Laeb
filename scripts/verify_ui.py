@@ -11,7 +11,15 @@ from __future__ import annotations
 import sys
 import uuid
 
-import httpx
+try:
+    import httpx
+except ModuleNotFoundError:  # pragma: no cover
+    raise SystemExit(
+        "This script needs a few packages that are not in your system Python.\n"
+        "Run it through make, which sets up a local virtualenv for you:\n"
+        "    make verify\n"
+        "or install them yourself:  pip install httpx pyjwt pika"
+    )
 
 WEB = "http://localhost:3001"
 API = f"{WEB}/api/v1"

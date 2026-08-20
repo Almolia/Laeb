@@ -17,10 +17,13 @@ Requires Docker Desktop with ~6 GB of memory available.
 ```bash
 git clone <repo> && cd Laeb
 cp .env.example .env
-make up          # or: docker compose up -d --build
+make up          # build and start everything
 make seed        # populate a realistic demo dataset
 make open        # http://localhost:3001
 ```
+
+`make seed` and `make verify` create a local `.venv` on first use and install the few
+packages the helper scripts need — nothing to install by hand.
 
 First build takes a few minutes; afterwards `make up` is seconds. `make fresh` wipes
 all data and starts clean.
@@ -69,7 +72,8 @@ make verify    # all 39 user stories + the UI contract
 | `scripts/verify_b3_integration.py` | cross-service event flow on the real platform | **26/26** |
 | `scripts/verify_b3.py` | Profile/Forum/Media/Notification/Achievements in isolation | **77/77** |
 
-The Python suites need `pip install httpx pyjwt pika`.
+`make verify` handles its own dependencies. To run a suite directly, use the
+virtualenv make created: `.venv/bin/python scripts/verify_all_stories.py`.
 
 ---
 

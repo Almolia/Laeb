@@ -18,7 +18,15 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import httpx
+try:
+    import httpx
+except ModuleNotFoundError:  # pragma: no cover
+    raise SystemExit(
+        "This script needs a few packages that are not in your system Python.\n"
+        "Run it through make, which sets up a local virtualenv for you:\n"
+        "    make seed\n"
+        "or install them yourself:  pip install httpx pyjwt pika"
+    )
 
 BASE = "http://localhost:8000/api/v1"
 PW = "pass1234"

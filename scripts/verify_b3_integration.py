@@ -20,7 +20,15 @@ import sys
 import time
 import uuid
 
-import httpx
+try:
+    import httpx
+except ModuleNotFoundError:  # pragma: no cover
+    raise SystemExit(
+        "This script needs a few packages that are not in your system Python.\n"
+        "Run it through make, which sets up a local virtualenv for you:\n"
+        "    make verify\n"
+        "or install them yourself:  pip install httpx pyjwt pika"
+    )
 
 BASE = os.getenv("GATEWAY_URL", "http://localhost:8000")
 ID = f"{BASE}/api/v1/identity"
