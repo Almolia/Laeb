@@ -1,6 +1,7 @@
 <div align="center">
+<img src="./web/laeb-mark.png" width="100">
 
-# ◆ Laeb
+  # Laeb
 
 **A game distribution platform built as microservices**
 
