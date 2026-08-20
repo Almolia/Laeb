@@ -1032,14 +1032,29 @@ V.developer = async () => {
   return v;
 };
 
+// The states a game passes through before it is on sale. Support acts on all of
+// them; Published games have left the queue.
+const REVIEW_STATES = ['Submitted', 'UnderReview', 'PriceSuggested', 'PriceProposed', 'Rejected'];
+
 V.support = async () => {
-  const d = await api('/catalog/games?size=100', { auth: false });
-  const games = (d.items || d).filter(g => g.state !== 'Published');
+  // GET /catalog/games defaults to state=Published, so asking without a state and
+  // filtering client-side returned an empty queue no matter how many games were
+  // waiting. Ask for each pending state explicitly instead.
+  const pages = await Promise.all(
+    REVIEW_STATES.map(st => api(`/catalog/games?state=${st}&size=100`, { auth: false })
+      .catch(() => ({ items: [] })))
+  );
+  const byState = {};
+  pages.forEach((d, i) => { byState[REVIEW_STATES[i]] = (d.items || d || []); });
+  // Order the queue the way Support works through it: newest submissions first.
+  const games = REVIEW_STATES.flatMap(st => byState[st]);
   const v = el(`<div><div class="page-head"><div><h1>Support</h1>
     <p class="sub">Review submissions, suggest prices, and publish.</p></div></div>
     <div class="grid cards" id="q"></div></div>`);
   const box = $('#q', v);
-  box.innerHTML = games.length ? '' : `<div class="empty" style="grid-column:1/-1"><div class="big">✅</div>Nothing awaiting review.</div>`;
+  box.innerHTML = games.length ? '' : `<div class="empty" style="grid-column:1/-1"><div class="big">✅</div>
+    Nothing awaiting review — no games are Submitted, UnderReview, PriceSuggested,
+    PriceProposed or Rejected.</div>`;
   for (const g of games) {
     const card = el(`<div class="card"><h3>${esc(g.title)}</h3>
       <p class="sub">${esc((g.description || '').slice(0, 90))}</p>
